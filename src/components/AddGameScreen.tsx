@@ -257,6 +257,8 @@ export function AddGameScreen() {
             : (result.coverImage ?? result.imageUrl ?? row.meta.imageUrl),
           imageCandidates: result.imageCandidates ?? row.meta.imageCandidates,
           keywords: result.keywords ?? row.meta.keywords,
+          boardlifeUrl: result.boardlifeUrl ?? row.meta.boardlifeUrl,
+          boardlifeGameId: result.boardlifeGameId ?? row.meta.boardlifeGameId,
           source: result.source,
           lookedUpAt: new Date().toISOString(),
         };

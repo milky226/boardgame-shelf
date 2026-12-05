@@ -1,0 +1,228 @@
+/**
+ * 보드라이프 게임번호 표
+ * ─────────────────────────────────────────────────────────────
+ * 보드라이프는 서버에서 접속하면 차단(Cloudflare + 자체 IP 차단)하기 때문에,
+ * 검색 결과를 매번 긁는 대신 게임 이름 → 게임번호(/game/{id})를 여기 표에 두고 씁니다.
+ *
+ * 출처: boardlife.co.kr 순위/게임 페이지 링크에서 확인(2026-12-05).
+ * 추가·수정은 이 파일만 고치면 됩니다. (id는 보드라이프 주소의 https://boardlife.co.kr/game/{id})
+ */
+
+export type BoardlifeEntry = { id: number; name: string };
+
+export const BOARDLIFE_GAMES: BoardlifeEntry[] = [
+  { id: 3516, name: "스플렌더" },
+  { id: 21914, name: "아컴호러 카드게임" },
+  { id: 22135, name: "하나미" },
+  { id: 21382, name: "아다마스토르" },
+  { id: 21337, name: "칼립소" },
+  { id: 21010, name: "아그리콜라: 스폐셜 에디션" },
+  { id: 17427, name: "어스본 레인저스" },
+  { id: 19110, name: "세티: 외계의 지성체를 찾아서" },
+  { id: 8569, name: "브라스: 버밍엄" },
+  { id: 5572, name: "팬데믹 레거시: 시즌 1" },
+  { id: 5660, name: "쓰루 디 에이지스" },
+  { id: 421, name: "버건디의 성" },
+  { id: 5986, name: "스타워즈: 리벨리온" },
+  { id: 5625, name: "글룸헤이븐" },
+  { id: 9210, name: "가이아 프로젝트" },
+  { id: 348, name: "황혼의 투쟁" },
+  { id: 8567, name: "브라스: 랭커셔" },
+  { id: 14832, name: "아크 노바" },
+  { id: 9804, name: "버라지" },
+  { id: 90, name: "푸에르토리코" },
+  { id: 5222, name: "7 원더스 대결" },
+  { id: 519, name: "메이지 나이트" },
+  { id: 16070, name: "머더 미스터리 미니: 웬디, 어른이 되렴" },
+  { id: 12189, name: "칸반 EV" },
+  { id: 9071, name: "정령섬" },
+  { id: 6501, name: "테라포밍 마스" },
+  { id: 5603, name: "그랜드 오스트리아 호텔" },
+  { id: 9150, name: "팬데믹 레거시: 시즌 2" },
+  { id: 561, name: "아그리콜라" },
+  { id: 6550, name: "오딘을 위하여" },
+  { id: 17007, name: "엔데버: 심해" },
+  { id: 17524, name: "듄: 임페리움 - 봉기" },
+  { id: 5890, name: "사이드" },
+  { id: 9147, name: "여명의 제국 (4판)" },
+  { id: 395, name: "르아브르" },
+  { id: 13512, name: "카네기" },
+  { id: 14443, name: "헤게모니" },
+  { id: 5963, name: "리스보아" },
+  { id: 20867, name: "니폰: 자이바츠" },
+  { id: 16927, name: "혁신의 시대" },
+  { id: 77, name: "촐킨: 마야의 달력" },
+  { id: 2256, name: "카베르나: 동굴 속 농부들" },
+  { id: 10349, name: "테인티드 그레일: 아발론의 몰락" },
+  { id: 7362, name: "위대한 로렌초" },
+  { id: 4255, name: "스컬킹" },
+  { id: 8735, name: "클랜 오브 칼레도니아" },
+  { id: 15960, name: "인벤션: 아이디어의 진화" },
+  { id: 13426, name: "스페이스 크루" },
+  { id: 29, name: "트라야누스" },
+  { id: 4658, name: "갤러리스트" },
+  { id: 17208, name: "갤럭틱 크루즈" },
+  { id: 16914, name: "그레이트 웨스턴 트레일: 뉴질랜드" },
+  { id: 534, name: "반지 전쟁 (2판)" },
+  { id: 450, name: "파워 그리드" },
+  { id: 13341, name: "아르낙의 잊혀진 유적" },
+  { id: 6954, name: "벚꽃 내리는 시대에 결투를" },
+  { id: 4701, name: "트릭케리언: 레전드 오브 일루전" },
+  { id: 14977, name: "그레이트 웨스턴 트레일 (2판)" },
+  { id: 13486, name: "듄: 임페리움" },
+  { id: 6121, name: "비뉴스 디럭스 에디션" },
+  { id: 4357, name: "알케미스트" },
+  { id: 19592, name: "반지의 제왕: 가운데땅에서의 대결" },
+  { id: 10, name: "안드로이드: 넷러너" },
+  { id: 78, name: "테라 미스티카" },
+  { id: 7241, name: "그레이트 웨스턴 트레일" },
+  { id: 17447, name: "뉴클리엄" },
+  { id: 10647, name: "에이언즈 엔드" },
+  { id: 2014, name: "도미니언: 장막뒤의 사람들" },
+  { id: 591, name: "도미니언" },
+  { id: 9450, name: "루트" },
+  { id: 13425, name: "팬데믹 레거시: 시즌 0" },
+  { id: 7035, name: "언더다크의 폭군들" },
+  { id: 3120, name: "마작" },
+  { id: 969, name: "텔레스트레이션" },
+  { id: 4681, name: "마르코 폴로" },
+  { id: 682, name: "라스베가스" },
+  { id: 9909, name: "네메시스" },
+  { id: 17276, name: "백로성" },
+  { id: 17089, name: "스카이 팀" },
+  { id: 238, name: "케일러스" },
+  { id: 6941, name: "요코하마" },
+  { id: 13332, name: "행성 X를 찾아서" },
+  { id: 20025, name: "섀클턴 베이스" },
+  { id: 15664, name: "시계탑에 흐른 피" },
+  { id: 9757, name: "테오티우아칸: 신들의 도시" },
+  { id: 14167, name: "딥 씨 크루" },
+  { id: 523, name: "레지스탕스: 아발론" },
+  { id: 10793, name: "반지의 제왕: 가운데땅 여정" },
+  { id: 5712, name: "푸드 체인 거물" },
+  { id: 14064, name: "다윈의 여정" },
+  { id: 12900, name: "글룸헤이븐: 사자의 턱" },
+  { id: 16753, name: "남티그리스의 학자" },
+  { id: 19507, name: "서부 탐험대" },
+  { id: 2501, name: "콩코르디아" },
+  { id: 478, name: "티츄" },
+  { id: 11169, name: "에이지 오브 스팀" },
+  { id: 18328, name: "전지적 추리 시점" },
+  { id: 19722, name: "봄버스터즈" },
+  { id: 174, name: "도미넌트 스피시즈" },
+  { id: 274, name: "카탄" },
+  { id: 135, name: "카르카손" },
+  { id: 2061, name: "루미큐브" },
+  { id: 8223, name: "센추리: 향신료의 길" },
+  { id: 12, name: "티켓 투 라이드" },
+  { id: 4368, name: "패치워크" },
+  { id: 3979, name: "카멜업" },
+  { id: 3667, name: "기차섬" },
+  { id: 16047, name: "오토배틀 챌린저스!" },
+  { id: 3565, name: "미니빌" },
+  { id: 5738, name: "렉시오" },
+  { id: 224, name: "아임 더 보스!" },
+  { id: 5270, name: "사무라이" },
+  { id: 3764, name: "이스탄불" },
+  { id: 178, name: "티켓 투 라이드: 유럽" },
+  { id: 4062, name: "노팅엄의 지방관" },
+  { id: 199, name: "세트" },
+  { id: 968, name: "위대한 달무티" },
+  { id: 910, name: "시타델" },
+  { id: 3975, name: "티켓 투 라이드: 10주년 기념" },
+  { id: 19124, name: "하모니즈" },
+  { id: 518, name: "하나비" },
+  { id: 1175, name: "우봉고" },
+  { id: 535, name: "보난자" },
+  { id: 4370, name: "맹그로비아" },
+  { id: 6326, name: "노 땡스 신판" },
+  { id: 7328, name: "사그라다" },
+  { id: 9032, name: "아줄" },
+  { id: 563, name: "카후나" },
+  { id: 15883, name: "스플렌더 대결" },
+  { id: 18277, name: "스플렌더: 포켓몬" },
+  { id: 13386, name: "스플렌더 마블" },
+  { id: 19277, name: "미들 에이지" },
+  { id: 9270, name: "마제스티: 크라운 앤 킹덤" },
+  { id: 5279, name: "바로니" },
+  { id: 49, name: "본본스" },
+  { id: 9561, name: "세일 어웨이" },
+];
+
+/** 표에 적어 둔 다른 이름(원제·줄임말) → 게임번호 */
+const BOARDLIFE_ALIASES: Record<string, number> = {
+  splendor: 3516,
+  splendorduel: 15883,
+  rummikub: 2061,
+  catan: 274,
+  카탄의개척자: 274,
+};
+
+/**
+ * 이름 비교용 정규화: 소문자로 바꾸고 공백·가운뎃점·콜론·괄호·따옴표·하이픈·!·'를 지운 뒤
+ * 끝의 "보드게임"을 떼고 영문/숫자/한글만 남깁니다.
+ * 예) "Splendor: 보드게임" → "splendor"
+ */
+export function normalizeGameTitle(t: string): string {
+  const cleaned = t.toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+  return cleaned.replace(/보드게임$/, "");
+}
+
+const BOARDLIFE_BY_NAME = (() => {
+  const map = new Map<string, number>();
+  for (const entry of BOARDLIFE_GAMES) {
+    const key = normalizeGameTitle(entry.name);
+    if (key && !map.has(key)) map.set(key, entry.id);
+  }
+  return map;
+})();
+
+/**
+ * 게임 이름으로 보드라이프 게임번호를 찾습니다. 못 찾으면 null.
+ * 1) 표에 같은 이름이 있으면 그 번호
+ * 2) 별칭(원제 등)이 있으면 그 번호
+ * 3) 이름이 서로 겹치면(예: "루미큐브 클래식" ⊃ "루미큐브") 더 구체적인 이름으로 찾습니다.
+ *    단, 겹치고 남는 말에 숫자·영문이 있으면 다른 판(예: "우봉고 3D" ≠ "우봉고")으로 보고
+ *    포함 매칭을 쓰지 않습니다. 그때는 null을 돌려주고 검색 링크로 넘깁니다.
+ */
+export function findBoardlifeId(title: string): number | null {
+  const key = normalizeGameTitle(title);
+  if (!key) return null;
+
+  const exact = BOARDLIFE_BY_NAME.get(key);
+  if (exact) return exact;
+
+  const alias = BOARDLIFE_ALIASES[key];
+  if (alias) return alias;
+
+  let best: { id: number; start: number; length: number } | null = null;
+  for (const [name, id] of BOARDLIFE_BY_NAME) {
+    if (name.length < 2) continue;
+    const start = key.indexOf(name);
+    if (start < 0) continue;
+    const rest = key.slice(0, start) + key.slice(start + name.length);
+    if (/[a-z0-9]/.test(rest)) continue; // 숫자·문자 접미사가 다르면 보수적으로 포기
+    if (
+      !best ||
+      start < best.start ||
+      (start === best.start && name.length > best.length)
+    ) {
+      // 앞에 붙는 말이 짧은 쪽 우선, 같으면 더 구체적인(긴) 이름 우선
+      best = { id, start, length: name.length };
+    }
+  }
+  return best ? best.id : null;
+}
+
+/** 이름에 맞는 보드라이프 게임 페이지 주소. 표에 없으면 검색 링크로 넘깁니다. */
+export function boardlifeGameUrl(title: string, fallbackSearchUrl?: string): string {
+  const id = findBoardlifeId(title);
+  if (id) return `https://boardlife.co.kr/game/${id}`;
+  if (fallbackSearchUrl) return fallbackSearchUrl;
+  return `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title.trim())}`;
+}
+
+/** 게임번호만으로 게임 페이지 주소 만들기 */
+export function boardlifeGameUrlById(id: number): string {
+  return `https://boardlife.co.kr/game/${id}`;
+}

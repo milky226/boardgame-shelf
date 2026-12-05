@@ -24,6 +24,7 @@ import {
   todayISO,
 } from "@/lib/utils";
 import { isLightColor, spineGradient } from "@/lib/colors";
+import { boardlifeGameUrl } from "@/lib/boardlife-index";
 import {
   CalendarIcon,
   CheckIcon,
@@ -192,6 +193,7 @@ export function GameDetail({
         imageCandidates?: string[];
         keywords?: string[];
         boardlifeUrl?: string;
+        boardlifeGameId?: number;
       };
       if (result.source === "manual" && !result.coverImage) {
         setMetaMessage(
@@ -212,6 +214,7 @@ export function GameDetail({
           imageCandidates: result.imageCandidates ?? game.meta.imageCandidates,
           keywords: result.keywords ?? game.meta.keywords,
           boardlifeUrl: result.boardlifeUrl ?? game.meta.boardlifeUrl,
+          boardlifeGameId: result.boardlifeGameId ?? game.meta.boardlifeGameId,
           source: result.source === "manual" ? game.meta.source : result.source,
           lookedUpAt: new Date().toISOString(),
         },
@@ -745,8 +748,8 @@ function MetaPanel({
           : meta.source === "manual"
             ? "직접 입력"
             : null;
-  const boardlifeUrl =
-    meta.boardlifeUrl || `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title)}`;
+  // 표에 게임번호가 있으면 /game/{번호}로 바로, 없으면 저장된 링크·검색 링크로 엽니다.
+  const boardlifeUrl = boardlifeGameUrl(title, meta.boardlifeUrl);
 
   return (
     <div className="rounded-2xl border border-line bg-[var(--surface-2)] p-4">

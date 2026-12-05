@@ -25,7 +25,8 @@ export const SAMPLE_GAMES: Boardgame[] = [
       playTimeMinutes: 30,
       minAge: 10,
       originalTitle: "Splendor",
-      boardlifeUrl: "https://boardlife.co.kr/search.php?query=Splendor",
+      boardlifeUrl: "https://boardlife.co.kr/game/3516",
+      boardlifeGameId: 3516,
       source: "boardlife",
     },
     coverImage: null,
@@ -85,7 +86,15 @@ export const SAMPLE_GAMES: Boardgame[] = [
     spineColor: "#1F4E5F",
     keywords: ["숫자", "가족", "초등", "파티"],
     customFields: [{ id: "rf1", label: "보관 위치", value: "현관 수납장" }],
-    meta: { minPlayers: 2, maxPlayers: 4, playTimeMinutes: 30, minAge: 8, source: "bgg" },
+    meta: {
+      minPlayers: 2,
+      maxPlayers: 4,
+      playTimeMinutes: 30,
+      minAge: 8,
+      boardlifeUrl: "https://boardlife.co.kr/game/2061",
+      boardlifeGameId: 2061,
+      source: "bgg",
+    },
     coverImage: null,
     playLogs: [
       {
@@ -259,7 +268,15 @@ export const SAMPLE_GAMES: Boardgame[] = [
       { id: "cf1", label: "보관 위치", value: "서재 위쪽 책장" },
       { id: "cf2", label: "구성 상태", value: "카드 슬리브 작업 완료" },
     ],
-    meta: { minPlayers: 3, maxPlayers: 4, playTimeMinutes: 75, minAge: 10, source: "bgg" },
+    meta: {
+      minPlayers: 3,
+      maxPlayers: 4,
+      playTimeMinutes: 75,
+      minAge: 10,
+      boardlifeUrl: "https://boardlife.co.kr/game/274",
+      boardlifeGameId: 274,
+      source: "bgg",
+    },
     coverImage: null,
     playLogs: [
       {

@@ -64,6 +64,8 @@ export interface GameMeta {
   imageCandidates?: string[];
   /** 보드라이프 검색/상세 링크 */
   boardlifeUrl?: string;
+  /** 보드라이프 게임번호 (https://boardlife.co.kr/game/{번호}) */
+  boardlifeGameId?: number;
   /** 게임 분류 키워드 (예: 전략, 파티) */
   keywords?: string[];
   /** 값을 어디서 가져왔는지 */
@@ -168,8 +170,10 @@ export interface LookupResult {
   imageCandidates?: string[];
   keywords?: string[];
   source: MetaSource;
-  /** 보드라이프에서 검색한 링크 (사용자가 직접 확인할 수 있게) */
+  /** 보드라이프에서 검색한 링크 (번호를 알면 게임 페이지 https://boardlife.co.kr/game/{번호}) */
   boardlifeUrl: string;
+  /** 표에서 찾은 보드라이프 게임번호 (없으면 검색 링크로 넘어갑니다) */
+  boardlifeGameId?: number;
   /** 조회 과정에서 남긴 안내 (예: 보드라이프 차단 → BGG로 대체) */
   notes?: string[];
   /** 사용자에게 보여 줄 한 줄 안내 */

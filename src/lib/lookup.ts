@@ -1,7 +1,9 @@
 /**
  * 보드라이프 · BGG · Gemini로 게임 정보를 찾습니다. (서버 전용)
  * ─────────────────────────────────────────────────────────────
- * 1) 보드라이프 검색을 짧은 제한 시간으로 먼저 시도합니다.
+ * 0) 게임번호 표(`boardlife-index.ts`)에 있는 이름이면 보드라이프 `/game/{번호}`로 바로
+ *    연결하고, 서버에서 차단되는 검색은 건너뜁니다.
+ * 1) 표에 없으면 보드라이프 검색을 짧은 제한 시간으로 먼저 시도합니다.
  * 2) Cloudflare 차단·응답 없음이면 BGG XML API2로 넘어갑니다.
  * 3) 둘 다 안 되면 GEMINI_API_KEY가 있을 때만 AI 추정으로 채웁니다.
  * 4) 그래도 없으면 `manual`로 돌려주고, 사용자가 직접 확인할 수 있게
@@ -14,6 +16,7 @@
 import type { GameMeta, LookupResult, MetaSource } from "@/types/boardgame";
 import { geminiJson, geminiApiKey } from "@/lib/gemini";
 import { naverBoxImages } from "@/lib/naver";
+import { boardlifeGameUrlById, findBoardlifeId } from "@/lib/boardlife-index";
 
 export function boardlifeSearchUrl(title: string): string {
   return `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title.trim())}`;
@@ -233,7 +236,9 @@ function hasNumbers(value: Partial<GameMeta>): boolean {
 
 export async function lookupGame(rawTitle: string): Promise<LookupResult> {
   const title = rawTitle.trim().slice(0, 80);
-  const boardlifeUrl = boardlifeSearchUrl(title);
+  // 표에 게임번호가 있으면 그 게임 페이지로 바로 연결합니다(검색 링크 대신).
+  const boardlifeGameId = title ? findBoardlifeId(title) : null;
+  const boardlifeUrl = boardlifeGameId ? boardlifeGameUrlById(boardlifeGameId) : boardlifeSearchUrl(title);
   if (!title) {
     return {
       title,
@@ -252,26 +257,29 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
   // 상자 이미지는 정보 조회와 따로, 동시에 찾기 시작합니다(키가 없으면 바로 안내만 돌려줍니다).
   const naverPromise = naverBoxImages(title);
 
-  // 1) 보드라이프
-  try {
-    const { hits } = await boardlifeSearch(title);
-    const best = [...hits].sort((a, b) => similarity(title, b.label) - similarity(title, a.label))[0];
-    if (best && similarity(title, best.label) >= 0.5) {
-      const detail = await boardlifeGame(best.id);
-      if (hasNumbers(detail)) {
-        found = { ...detail, title: detail.title || best.label, confidence: 1 };
+  // 1) 보드라이프 — 표에 번호가 있으면 서버에서 차단되는 검색·상세 조회를 건너뜁니다.
+  //    (번호는 이미 알고 있으니 링크는 정확하고, 응답만 빨라집니다. 차단 안내도 남기지 않습니다.)
+  if (!boardlifeGameId) {
+    try {
+      const { hits } = await boardlifeSearch(title);
+      const best = [...hits].sort((a, b) => similarity(title, b.label) - similarity(title, a.label))[0];
+      if (best && similarity(title, best.label) >= 0.5) {
+        const detail = await boardlifeGame(best.id);
+        if (hasNumbers(detail)) {
+          found = { ...detail, title: detail.title || best.label, confidence: 1 };
+        } else {
+          notes.push("보드라이프에서 게임은 찾았지만 인원·시간 정보를 읽지 못했어요.");
+        }
       } else {
-        notes.push("보드라이프에서 게임은 찾았지만 인원·시간 정보를 읽지 못했어요.");
+        notes.push("보드라이프 검색 결과에서 같은 이름의 게임을 찾지 못했어요.");
       }
-    } else {
-      notes.push("보드라이프 검색 결과에서 같은 이름의 게임을 찾지 못했어요.");
+    } catch (error) {
+      notes.push(
+        error instanceof Error && error.name === "TimeoutError"
+          ? "보드라이프 응답이 없어 BGG로 넘어갔어요."
+          : "보드라이프가 접속을 막고 있어(Cloudflare) BGG로 넘어갔어요.",
+      );
     }
-  } catch (error) {
-    notes.push(
-      error instanceof Error && error.name === "TimeoutError"
-        ? "보드라이프 응답이 없어 BGG로 넘어갔어요."
-        : "보드라이프가 접속을 막고 있어(Cloudflare) BGG로 넘어갔어요.",
-    );
   }
 
   let source: MetaSource = "boardlife";
@@ -336,6 +344,7 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
         keywords: found.keywords,
         source,
         boardlifeUrl,
+        boardlifeGameId: boardlifeGameId ?? undefined,
         notes,
         message:
           source === "boardlife"
@@ -348,11 +357,14 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
         title,
         source: "manual",
         boardlifeUrl,
+        boardlifeGameId: boardlifeGameId ?? undefined,
         coverImage: naver.coverImage,
         imageCandidates: naver.imageCandidates,
         notes,
         message:
-          "자동으로 찾지 못했어요. 아래 보드라이프 검색에서 확인하고 직접 적어 주세요.",
+          boardlifeGameId
+            ? "자동으로 찾지 못했어요. 아래 보드라이프 게임 페이지에서 확인하고 직접 적어 주세요."
+            : "자동으로 찾지 못했어요. 아래 보드라이프 검색에서 확인하고 직접 적어 주세요.",
       };
 
   cache.set(title.toLowerCase(), { at: Date.now(), value: base });
