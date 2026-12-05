@@ -42,10 +42,12 @@ export interface CustomField {
   value: string;
 }
 
+/** 게임 정보를 어디서 가져왔는지 */
+export type MetaSource = "boardlife" | "bgg" | "ai" | "manual";
+
 /**
- * 보드라이프 / BGG에서 가져올 게임 정보.
- * 1단계에서는 샘플 값 또는 비어 있는 자리표시자로만 쓰고,
- * 2단계에서 사진 인식 + 게임 DB 조회로 자동으로 채웁니다.
+ * 보드라이프 / BGG / 사진 인식에서 가져온 게임 정보.
+ * 값이 없으면 화면에서 "—"로 보입니다.
  */
 export interface GameMeta {
   minPlayers?: number;
@@ -54,8 +56,18 @@ export interface GameMeta {
   playTimeMinutes?: number;
   /** 권장 연령(세) */
   minAge?: number;
-  /** 값을 어디서 가져왔는지 (2단계에서 사용) */
-  source?: "boardlife" | "bgg" | "manual";
+  /** 원제 (예: Splendor) */
+  originalTitle?: string;
+  /** 표지 이미지 주소 (BGG CDN 등 외부 URL) */
+  imageUrl?: string;
+  /** 보드라이프 검색/상세 링크 */
+  boardlifeUrl?: string;
+  /** 게임 분류 키워드 (예: 전략, 파티) */
+  keywords?: string[];
+  /** 값을 어디서 가져왔는지 */
+  source?: MetaSource;
+  /** 마지막으로 정보를 채운 시각 */
+  lookedUpAt?: Timestamp;
 }
 
 export interface Boardgame {
@@ -65,6 +77,10 @@ export interface Boardgame {
   ownedCount: number;
   /** 구입 가격 (원). 모르면 null */
   purchasePrice: number | null;
+  /** 구입처 (예: "보드게임몰", "쿠팡", "광주 교보문고") */
+  purchasePlace?: string;
+  /** 구매 날짜 (YYYY-MM-DD) */
+  purchaseDate?: DateString;
   /** 책장에 꽂혔을 때 보이는 책등 색 (hex) */
   spineColor: string;
   keywords: string[];
@@ -83,6 +99,8 @@ export interface BoardgameInput {
   title: string;
   ownedCount?: number;
   purchasePrice?: number | null;
+  purchasePlace?: string;
+  purchaseDate?: DateString;
   spineColor?: string;
   keywords?: string[];
   customFields?: CustomField[];
@@ -98,3 +116,55 @@ export type GamePatch = Partial<Omit<Boardgame, "id" | "createdAt" | "updatedAt"
 /** 새 기록을 만들 때 쓰는 draft (id/createdAt은 헬퍼가 채움) */
 export type PlayLogDraft = Omit<PlayLog, "id" | "createdAt">;
 export type ClassLogDraft = Omit<ClassLog, "id" | "createdAt">;
+
+/** 사진에서 읽은(또는 직접 넣은) 등록 후보 한 줄 */
+export interface ExtractedGame {
+  title: string;
+  originalTitle?: string;
+  /** 구입 가격 (원) */
+  price: number | null;
+  /** 수량 (기본 1) */
+  quantity: number;
+  /** 구입처 */
+  purchasePlace?: string;
+  /** 구매 날짜 (YYYY-MM-DD) */
+  purchaseDate?: string;
+  /** 이 항목을 읽어 낸 사진의 순서 (0부터) */
+  sourcePhotoIndex?: number;
+  /** 어떤 사진에서 읽었는지 (box | receipt) */
+  kind?: "box" | "receipt";
+}
+
+/** /api/extract 응답 */
+export type ExtractResponse =
+  | {
+      configured: false;
+      message: string;
+      items: [];
+    }
+  | {
+      configured: true;
+      model: string;
+      kind: "box" | "receipt" | "mixed";
+      items: ExtractedGame[];
+      warnings?: string[];
+    };
+
+/** /api/lookup 응답 */
+export interface LookupResult {
+  title: string;
+  originalTitle?: string;
+  minPlayers?: number;
+  maxPlayers?: number;
+  playTimeMinutes?: number;
+  minAge?: number;
+  imageUrl?: string;
+  keywords?: string[];
+  source: MetaSource;
+  /** 보드라이프에서 검색한 링크 (사용자가 직접 확인할 수 있게) */
+  boardlifeUrl: string;
+  /** 조회 과정에서 남긴 안내 (예: 보드라이프 차단 → BGG로 대체) */
+  notes?: string[];
+  /** 사용자에게 보여 줄 한 줄 안내 */
+  message?: string;
+}

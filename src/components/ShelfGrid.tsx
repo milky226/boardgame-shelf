@@ -6,12 +6,12 @@ import { GameSpine } from "@/components/GameSpine";
 export function ShelfGrid({
   games,
   onOpen,
-  highlightId,
+  highlightIds,
   showDecor = false,
 }: {
   games: Boardgame[];
   onOpen: (id: string) => void;
-  highlightId: string | null;
+  highlightIds: string[];
   showDecor?: boolean;
 }) {
   return (
@@ -28,7 +28,7 @@ export function ShelfGrid({
           <div className="shelf-grid">
             {games.map((game) => (
               <div className="shelf-slot" key={game.id}>
-                <GameSpine game={game} onOpen={onOpen} highlighted={highlightId === game.id} />
+                <GameSpine game={game} onOpen={onOpen} highlighted={highlightIds.includes(game.id)} />
               </div>
             ))}
           </div>

@@ -35,7 +35,7 @@ export function ShelfScreen() {
   const [toast, setToast] = useState<ToastData | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
-  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [highlightIds, setHighlightIds] = useState<string[]>([]);
 
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -60,25 +60,34 @@ export function ShelfScreen() {
     }
   };
 
-  /* 게임 추가 후 돌아왔을 때: 새 게임을 잠깐 강조 */
+  /* 게임 추가 후 돌아왔을 때: 새 게임을 잠깐 강조 (한 개·여러 개 모두) */
   useEffect(() => {
     if (!ready) return;
-    const newId = new URLSearchParams(window.location.search).get("new");
-    if (!newId) return;
+    const params = new URLSearchParams(window.location.search);
+    const newIds = (params.get("new") ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+    if (newIds.length === 0) return;
+    const addedCount = Number(params.get("added")) || newIds.length;
     window.history.replaceState(null, "", window.location.pathname);
-    const added = games.find((game) => game.id === newId);
-    if (!added) return;
-    setHighlightId(newId);
-    notify(`‘${added.title}’ 추가 완료! 책장에 꽂았어요.`);
+    const found = newIds.filter((id) => games.some((game) => game.id === id));
+    if (found.length === 0) return;
+    setHighlightIds(found);
+    if (found.length === 1) {
+      const game = games.find((item) => item.id === found[0]);
+      notify(`‘${game?.title}’ 추가 완료! 책장에 꽂았어요.`);
+    } else {
+      notify(`${addedCount}종 추가 완료! 책장에 나란히 꽂았어요.`);
+    }
     // URL에서 new를 지운 뒤에는 다시 실행되지 않습니다. (StrictMode 중복 실행 안전)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
   useEffect(() => {
-    if (!highlightId) return;
-    const timer = window.setTimeout(() => setHighlightId(null), 4500);
+    if (highlightIds.length === 0) return;
+    const timer = window.setTimeout(() => setHighlightIds([]), 4500);
     return () => window.clearTimeout(timer);
-  }, [highlightId]);
+  }, [highlightIds]);
+
+  const isHighlighted = (id: string) => highlightIds.includes(id);
 
   /* "/" 로 검색창 포커스 */
   useEffect(() => {
@@ -129,6 +138,7 @@ export function ShelfScreen() {
         const haystack = [
           game.title,
           ...game.keywords,
+          game.purchasePlace ?? "",
           ...game.customFields.flatMap((field) => [field.label, field.value]),
           ...game.classLogs.flatMap((log) => [log.institution ?? "", log.audience ?? ""]),
         ]
@@ -342,7 +352,7 @@ export function ShelfScreen() {
             <ShelfGrid
               games={filtered}
               onOpen={setSelectedId}
-              highlightId={highlightId}
+              highlightIds={highlightIds}
               showDecor={games.length <= 6}
             />
           ) : (
@@ -352,7 +362,7 @@ export function ShelfScreen() {
                   key={game.id}
                   game={game}
                   onOpen={setSelectedId}
-                  highlighted={highlightId === game.id}
+                  highlighted={isHighlighted(game.id)}
                 />
               ))}
             </div>

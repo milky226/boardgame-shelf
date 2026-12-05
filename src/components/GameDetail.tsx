@@ -10,6 +10,7 @@ import type {
   PlayLogDraft,
 } from "@/types/boardgame";
 import {
+  addKeywords,
   byDateDesc,
   cn,
   createClassLog,
@@ -30,6 +31,7 @@ import {
   CloseIcon,
   PencilIcon,
   PlusIcon,
+  SearchIcon,
   TrashIcon,
   UsersIcon,
 } from "@/components/icons";
@@ -43,6 +45,8 @@ type Draft = {
   title: string;
   ownedCount: number;
   purchasePrice: number | null;
+  purchasePlace: string;
+  purchaseDate: string;
   spineColor: string;
   keywords: string[];
   customFields: Boardgame["customFields"];
@@ -53,6 +57,8 @@ function makeDraft(game: Boardgame): Draft {
     title: game.title,
     ownedCount: game.ownedCount,
     purchasePrice: game.purchasePrice,
+    purchasePlace: game.purchasePlace ?? "",
+    purchaseDate: game.purchaseDate ?? "",
     spineColor: game.spineColor,
     keywords: [...game.keywords],
     customFields: game.customFields.map((field) => ({ ...field })),
@@ -79,6 +85,8 @@ export function GameDetail({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [metaBusy, setMetaBusy] = useState(false);
+  const [metaMessage, setMetaMessage] = useState<string | null>(null);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -136,6 +144,8 @@ export function GameDetail({
         title,
         ownedCount: Math.max(1, draft.ownedCount),
         purchasePrice: parsePriceInput(priceText),
+        purchasePlace: draft.purchasePlace.trim() || undefined,
+        purchaseDate: draft.purchaseDate || undefined,
         spineColor: draft.spineColor,
         keywords: draft.keywords.map(normalizeKeyword).filter(Boolean),
         customFields: draft.customFields
@@ -151,6 +161,63 @@ export function GameDetail({
       setError(err instanceof Error ? err.message : "저장하지 못했어요. 다시 시도해 주세요.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const refreshMeta = async () => {
+    setMetaBusy(true);
+    setMetaMessage(null);
+    try {
+      const response = await fetch("/api/lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: draft.title.trim() || game.title }),
+      });
+      if (!response.ok) {
+        setMetaMessage("정보를 조회하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+        return;
+      }
+      const result = (await response.json()) as {
+        source: "boardlife" | "bgg" | "ai" | "manual";
+        message?: string;
+        notes?: string[];
+        originalTitle?: string;
+        minPlayers?: number;
+        maxPlayers?: number;
+        playTimeMinutes?: number;
+        minAge?: number;
+        imageUrl?: string;
+        keywords?: string[];
+        boardlifeUrl?: string;
+      };
+      if (result.source === "manual") {
+        setMetaMessage(
+          [result.message, ...(result.notes ?? [])].filter(Boolean).join(" ") ||
+            "자동으로 찾지 못했어요. 직접 입력해 주세요.",
+        );
+        return;
+      }
+      await onUpdate({
+        meta: {
+          ...game.meta,
+          originalTitle: result.originalTitle ?? game.meta.originalTitle,
+          minPlayers: result.minPlayers ?? game.meta.minPlayers,
+          maxPlayers: result.maxPlayers ?? game.meta.maxPlayers,
+          playTimeMinutes: result.playTimeMinutes ?? game.meta.playTimeMinutes,
+          minAge: result.minAge ?? game.meta.minAge,
+          imageUrl: result.imageUrl ?? game.meta.imageUrl,
+          keywords: result.keywords ?? game.meta.keywords,
+          boardlifeUrl: result.boardlifeUrl ?? game.meta.boardlifeUrl,
+          source: result.source,
+          lookedUpAt: new Date().toISOString(),
+        },
+        keywords: addKeywords(game.keywords, result.keywords ?? []),
+      });
+      setMetaMessage(result.message ?? "게임 정보를 채웠어요.");
+    } catch {
+      setMetaMessage("조회 서버에 연결하지 못했어요.");
+    } finally {
+      setMetaBusy(false);
     }
   };
 
@@ -402,6 +469,34 @@ export function GameDetail({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="edit-place" className="field-label">
+                      구입처
+                    </label>
+                    <input
+                      id="edit-place"
+                      value={draft.purchasePlace}
+                      onChange={(event) => setDraft({ ...draft, purchasePlace: event.target.value })}
+                      placeholder="예: 보드게임몰"
+                      maxLength={40}
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-date" className="field-label">
+                      구매 날짜
+                    </label>
+                    <input
+                      id="edit-date"
+                      type="date"
+                      value={draft.purchaseDate}
+                      onChange={(event) => setDraft({ ...draft, purchaseDate: event.target.value })}
+                      className="field-input"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <span className="field-label">책등 색</span>
                   <ColorPicker
@@ -442,6 +537,11 @@ export function GameDetail({
                 <div className="grid grid-cols-2 gap-2.5">
                   <InfoTile label="보유 개수" value={`${game.ownedCount}개`} />
                   <InfoTile label="구입 가격" value={formatWon(game.purchasePrice)} />
+                  <InfoTile label="구입처" value={game.purchasePlace || "—"} />
+                  <InfoTile
+                    label="구매 날짜"
+                    value={game.purchaseDate ? formatDateDot(game.purchaseDate) : "—"}
+                  />
                   <InfoTile
                     label="책등 색"
                     value={
@@ -457,7 +557,13 @@ export function GameDetail({
                   <InfoTile label="등록일" value={formatDateDot(game.createdAt.slice(0, 10))} />
                 </div>
 
-                <MetaPanel meta={game.meta} />
+                <MetaPanel
+                  meta={game.meta}
+                  title={game.title}
+                  busy={metaBusy}
+                  message={metaMessage}
+                  onRefresh={refreshMeta}
+                />
 
                 <section>
                   <div className="mb-2 flex items-center justify-between">
@@ -588,7 +694,19 @@ function InfoTile({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-function MetaPanel({ meta }: { meta: Boardgame["meta"] }) {
+function MetaPanel({
+  meta,
+  title,
+  busy,
+  message,
+  onRefresh,
+}: {
+  meta: Boardgame["meta"];
+  title: string;
+  busy: boolean;
+  message: string | null;
+  onRefresh: () => void;
+}) {
   const players =
     meta.minPlayers && meta.maxPlayers
       ? meta.minPlayers === meta.maxPlayers
@@ -598,16 +716,46 @@ function MetaPanel({ meta }: { meta: Boardgame["meta"] }) {
         ? `${meta.minPlayers}명~`
         : "—";
 
+  const hasInfo = Boolean(meta.minPlayers || meta.playTimeMinutes || meta.minAge);
+  const sourceLabel =
+    meta.source === "boardlife"
+      ? "보드라이프"
+      : meta.source === "bgg"
+        ? "BGG"
+        : meta.source === "ai"
+          ? "AI 추정"
+          : meta.source === "manual"
+            ? "직접 입력"
+            : null;
+  const boardlifeUrl =
+    meta.boardlifeUrl || `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title)}`;
+
   return (
     <div className="rounded-2xl border border-line bg-[var(--surface-2)] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-[13px] font-bold text-ink">게임 정보</h3>
-          <p className="mt-0.5 text-[11px] text-faint">인원 · 시간 · 권장 연령</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex min-w-0 items-start gap-2.5">
+          {meta.imageUrl ? (
+            <span className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={meta.imageUrl} alt="" className="h-full w-full object-cover" />
+            </span>
+          ) : null}
+          <div className="min-w-0">
+            <h3 className="text-[13px] font-bold text-ink">게임 정보</h3>
+            <p className="mt-0.5 text-[11px] text-faint">인원 · 시간 · 권장 연령</p>
+            {meta.originalTitle && meta.originalTitle !== title ? (
+              <p className="mt-0.5 truncate text-[11px] text-muted">{meta.originalTitle}</p>
+            ) : null}
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 text-[10px] font-semibold text-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-hidden />
-          2단계 자동 연동
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2 py-1 text-[10px] font-semibold text-muted">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              sourceLabel ? "bg-brass" : "bg-[var(--line-strong)]"
+            }`}
+            aria-hidden
+          />
+          {sourceLabel ?? "정보 없음"}
         </span>
       </div>
 
@@ -625,9 +773,33 @@ function MetaPanel({ meta }: { meta: Boardgame["meta"] }) {
         />
       </div>
 
-      <p className="mt-3 text-[11px] leading-relaxed text-faint">
-        지금은 예시 정보예요. 2단계에서 사진 속 게임명을 읽고 보드라이프·BGG 정보를 자동으로 채워 드려요.
-      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={busy}
+          className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-accent-text transition hover:opacity-80 disabled:opacity-50"
+        >
+          <SearchIcon className="h-3 w-3" />
+          {busy ? "찾는 중..." : hasInfo ? "정보 다시 조회" : "게임 정보 자동 채우기"}
+        </button>
+        <a
+          href={boardlifeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition hover:text-ink"
+        >
+          보드라이프에서 보기 ↗
+        </a>
+      </div>
+
+      {message ? (
+        <p className="mt-2 text-[10.5px] leading-relaxed text-faint">{message}</p>
+      ) : (
+        <p className="mt-2 text-[10.5px] leading-relaxed text-faint">
+          비어 있는 값은 직접 수정하거나 보드라이프에서 확인해 채울 수 있어요.
+        </p>
+      )}
     </div>
   );
 }

@@ -33,18 +33,22 @@ export function GameSpine({
   const light = isLightColor(game.spineColor);
   const textColor = light ? "#2B2119" : "#FFF8EC";
   const badgeText = "#2B2119";
+  const purchaseLabel = [game.purchasePlace, game.purchaseDate?.slice(0, 10).replaceAll("-", ".")]
+    .filter(Boolean)
+    .join(" · ");
+  const detailLabel = `${game.title}${purchaseLabel ? ` — 구입 ${purchaseLabel}` : ""}, 보유 ${game.ownedCount}개. 상세 보기`;
 
   return (
     <button
       type="button"
       onClick={() => onOpen(game.id)}
-      aria-label={`${game.title}, 보유 ${game.ownedCount}개. 상세 보기`}
+      aria-label={detailLabel}
       className={cn(
         "group block w-full rounded-[4px] text-left focus-visible:outline-offset-4",
         highlighted && "animate-pulse-soft rounded-[4px] outline outline-2 outline-offset-3 outline-[var(--accent-text)]",
       )}
       style={{ height }}
-      title={game.title}
+      title={`${game.title}${purchaseLabel ? ` · ${purchaseLabel}` : ""}`}
     >
       <span
         className="spine flex h-full w-full flex-col items-center px-1 pb-2.5 pt-3"

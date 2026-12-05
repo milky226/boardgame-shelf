@@ -16,6 +16,8 @@ export interface BoardgameStorage {
   list(): Promise<Boardgame[]>;
   get(id: string): Promise<Boardgame | null>;
   create(input: BoardgameInput): Promise<Boardgame>;
+  /** 여러 게임을 한 번에 등록합니다(사진에서 읽은 일괄 등록용). */
+  createMany(inputs: BoardgameInput[]): Promise<Boardgame[]>;
   update(id: string, patch: GamePatch): Promise<Boardgame>;
   remove(id: string): Promise<void>;
   /** 예시 게임 6종으로 되돌립니다. */
@@ -40,6 +42,14 @@ function normalizeGame(raw: Partial<Boardgame>): Boardgame | null {
       typeof raw.purchasePrice === "number" && Number.isFinite(raw.purchasePrice)
         ? Math.max(0, Math.round(raw.purchasePrice))
         : null,
+    purchasePlace:
+      typeof raw.purchasePlace === "string" && raw.purchasePlace.trim()
+        ? raw.purchasePlace.trim()
+        : undefined,
+    purchaseDate:
+      typeof raw.purchaseDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.purchaseDate)
+        ? raw.purchaseDate
+        : undefined,
     spineColor: typeof raw.spineColor === "string" && raw.spineColor ? raw.spineColor : DEFAULT_SPINE_COLOR,
     keywords: Array.isArray(raw.keywords) ? raw.keywords.filter((k): k is string => typeof k === "string") : [],
     customFields: Array.isArray(raw.customFields)
@@ -51,6 +61,34 @@ function normalizeGame(raw: Partial<Boardgame>): Boardgame | null {
     classLogs: Array.isArray(raw.classLogs) ? raw.classLogs : [],
     createdAt: raw.createdAt || now(),
     updatedAt: raw.updatedAt || raw.createdAt || now(),
+  };
+}
+
+function buildGame(input: BoardgameInput): Boardgame {
+  const title = input.title.trim();
+  if (!title) throw new Error("게임 이름을 입력해 주세요.");
+  const timestamp = now();
+  const purchasePlace = input.purchasePlace?.trim();
+  const purchaseDate = input.purchaseDate?.trim();
+  return {
+    id: uid("game"),
+    title,
+    ownedCount: Math.max(1, Math.round(input.ownedCount ?? 1)),
+    purchasePrice:
+      input.purchasePrice === null || input.purchasePrice === undefined
+        ? null
+        : Math.max(0, Math.round(input.purchasePrice)),
+    purchasePlace: purchasePlace || undefined,
+    purchaseDate: purchaseDate && /^\d{4}-\d{2}-\d{2}$/.test(purchaseDate) ? purchaseDate : undefined,
+    spineColor: input.spineColor || DEFAULT_SPINE_COLOR,
+    keywords: (input.keywords ?? []).filter(Boolean),
+    customFields: (input.customFields ?? []).filter((f) => f.label.trim()),
+    meta: input.meta ?? {},
+    coverImage: input.coverImage ?? null,
+    playLogs: input.playLogs ?? [],
+    classLogs: input.classLogs ?? [],
+    createdAt: timestamp,
+    updatedAt: timestamp,
   };
 }
 
@@ -106,30 +144,21 @@ export class LocalBoardgameStorage implements BoardgameStorage {
 
   async create(input: BoardgameInput): Promise<Boardgame> {
     return this.enqueue(() => {
-      const title = input.title.trim();
-      if (!title) throw new Error("게임 이름을 입력해 주세요.");
-      const timestamp = now();
-      const game: Boardgame = {
-        id: uid("game"),
-        title,
-        ownedCount: Math.max(1, Math.round(input.ownedCount ?? 1)),
-        purchasePrice:
-          input.purchasePrice === null || input.purchasePrice === undefined
-            ? null
-            : Math.max(0, Math.round(input.purchasePrice)),
-        spineColor: input.spineColor || DEFAULT_SPINE_COLOR,
-        keywords: input.keywords ?? [],
-        customFields: (input.customFields ?? []).filter((f) => f.label.trim()),
-        meta: input.meta ?? {},
-        coverImage: input.coverImage ?? null,
-        playLogs: input.playLogs ?? [],
-        classLogs: input.classLogs ?? [],
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      };
+      const game = buildGame(input);
       const games = this.read() ?? cloneGames(SAMPLE_GAMES);
       this.write([game, ...games]);
       return game;
+    });
+  }
+
+  async createMany(inputs: BoardgameInput[]): Promise<Boardgame[]> {
+    return this.enqueue(() => {
+      const built = inputs.map((input) => buildGame(input));
+      if (built.length === 0) return [];
+      const games = this.read() ?? cloneGames(SAMPLE_GAMES);
+      // 마지막에 넣은 게임이 책장 맨 앞에 오도록 순서를 유지합니다.
+      this.write([...built, ...games]);
+      return built;
     });
   }
 

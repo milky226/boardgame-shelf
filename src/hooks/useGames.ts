@@ -55,6 +55,16 @@ export function useGames() {
     [storage],
   );
 
+  const addGames = useCallback(
+    async (inputs: BoardgameInput[]) => {
+      if (inputs.length === 0) return [];
+      const created = await storage.createMany(inputs);
+      setGames((prev) => [...created, ...prev.filter((g) => !created.some((c) => c.id === g.id))]);
+      return created;
+    },
+    [storage],
+  );
+
   const updateGame = useCallback(
     async (id: string, patch: GamePatch) => {
       const game = await storage.update(id, patch);
@@ -78,5 +88,15 @@ export function useGames() {
     return next;
   }, [storage]);
 
-  return { games, ready, error, addGame, updateGame, deleteGame, resetSamples, reload: load };
+  return {
+    games,
+    ready,
+    error,
+    addGame,
+    addGames,
+    updateGame,
+    deleteGame,
+    resetSamples,
+    reload: load,
+  };
 }

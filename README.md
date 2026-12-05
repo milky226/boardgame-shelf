@@ -1,13 +1,15 @@
 # 🎲 내 보드게임 책장
 
-보유한 보드게임을 **책장에 꽂힌 모습 그대로** 한눈에 보고, 구입 가격·키워드·플레이 기록·수업 기록을 함께 관리하는 개인용 웹앱입니다.
-지금은 **1단계**로, 서버나 구글 로그인 없이 브라우저 저장소(`localStorage`)에서 바로 동작합니다.
+보유한 보드게임을 **책장에 꽂힌 모습 그대로** 한눈에 보고, 구입 가격·구입처·구매 날짜·키워드·플레이 기록·수업 기록을 함께 관리하는 개인용 웹앱입니다.
+**상자·영수증 사진을 올리면 게임 이름과 구입 정보를 읽어 여러 개를 한 번에 등록**할 수 있고, 보드라이프·BGG에서 게임 정보(인원·시간·연령)를 찾아 채웁니다.
+데이터는 아직 브라우저 저장소(`localStorage`)에만 저장됩니다. (Firebase 로그인 연동은 다음 단계)
 
 ## 바로 실행하기
 
 ```bash
 cd projects/boardgame-shelf
 npm install
+cp .env.example .env.local   # 선택: 사진 인식·게임 정보 조회를 쓰려면 GEMINI_API_KEY 입력
 npm run dev
 # http://localhost:3000
 ```
@@ -22,36 +24,57 @@ npm start
 - Node.js 20.9 이상 (개발·검증은 Node 22.14에서 했습니다)
 - Next.js 15.5 (App Router) · React 19 · TypeScript · Tailwind CSS 3.4
 - 처음 열면 예시 게임 6종이 자동으로 채워집니다. `샘플 데이터 초기화`로 언제든 처음 상태로 돌릴 수 있어요.
+- `GEMINI_API_KEY`가 없어도 앱은 그대로 동작합니다. 사진 읽기만 꺼지고 직접 입력·일괄 등록은 됩니다.
 
-## 1단계에서 만든 것
+## 이번에 더한 것 (2단계 사진 등록)
 
-### ① 책장 화면 `/`
-- 나무 책장에 게임 상자가 **책등을 보이며 꽂힌 뷰** — 게임마다 책등 색, 제목, 보유 개수(`×2`) 배지
-- **카드 보기**로 전환하면 상자 표지 느낌의 카드 그리드
-- 상단: 앱 이름, 검색(제목·키워드·나만의 항목·수업 기관), 동적 키워드 필터 칩, Google 로그인 상태(2단계 예정), `+ 게임 추가`
+### ① 사진 올리기 — 카메라와 앨범을 따로
+- **카메라로 찍기**: `<input type="file" accept="image/*" capture="environment">` — 휴대폰에서 카메라가 바로 열립니다.
+- **앨범에서 고르기**: `<input type="file" accept="image/*" multiple>` — 여러 장을 한 번에 고를 수 있습니다.
+- 올린 사진은 썸네일로 보이고, 한 장씩 지울 수 있습니다. (최대 8장)
+- 사진은 긴 변 720px(커버용) / 1100px(인식용) JPEG로 압축해 브라우저에 저장합니다.
+
+### ② 사진에서 게임 읽기 — `POST /api/extract`
+- 상자 사진: 게임 이름(한 사진에 여러 상자여도 각각), 원제
+- 영수증 사진: 게임 이름·가격·수량·**구입처**·**구매 날짜**
+- Google Gemini REST API(`gemini-2.5-flash`, 실패 시 `gemini-2.0-flash`)에 `responseSchema`로 구조화된 JSON을 요청합니다. SDK 없이 native `fetch`만 씁니다.
+- `GEMINI_API_KEY`가 없으면 **200 + `{ configured: false, message }`** 로 답하고, 화면은 안내 문구와 함께 **직접 입력 / 예시로 채우기** 버튼을 보여 줍니다. 앱이 멈추지 않습니다.
+- 응답 스키마가 거부되면(400) 스키마 없이 JSON만 요청해 한 번 더 시도합니다.
+- 키가 잘못된 경우도 화면에 "GEMINI_API_KEY를 확인해 주세요"로 안내합니다.
+
+### ③ 게임 정보 조회 — `POST /api/lookup` (또는 `GET ?title=`)
+1. **보드라이프** 검색을 3.5초 제한으로 먼저 시도 (Cloudflare가 막으면 바로 다음 단계)
+2. **BGG XML API2** `search` → `thing` 으로 인원·시간·연령·표지·키워드 조회 (`BGG_API_TOKEN`이 있으면 Bearer로 전송)
+3. **Gemini** 추정 (키가 있을 때만, 신뢰도 0.45 이상일 때만 채택)
+4. 모두 실패하면 `source: "manual"` 과 **보드라이프 검색 링크**를 돌려주고 화면은 직접 입력으로 안내
+
+응답의 `source`(`boardlife` | `bgg` | `ai` | `manual`)와 `notes`로 **어디서 가져온 정보인지** 화면에 표시합니다. 결과는 12시간 메모리 캐시합니다.
+
+### ④ 일괄 검토·일괄 등록 `/add`
+- 읽어 온 게임(또는 직접 추가한 게임)이 **편집 가능한 목록**으로 나옵니다.
+- 항목마다 체크박스, 이름, 가격, 수량, **구입처**, **구매 날짜**, 책등 색(12색), 키워드 수정
+- 줄별 `게임 정보 조회` / `모두 정보 조회`, 보드라이프 링크
+- 체크한 게임을 **한 번에 책장에 꽂기** (`createMany`로 한 번에 저장)
+- 한 개만 등록할 때는 나만의 항목·첫 플레이 기록·첫 수업 기록도 함께 저장
+- 등록 후 책장으로 돌아가 새 게임들을 잠깐 강조 표시
+
+### ⑤ 구입처·구매 날짜
+- `Boardgame` 모델에 `purchasePlace?`, `purchaseDate?` 추가 (`src/types/boardgame.ts`)
+- 저장소 정규화·샘플 데이터·상세 모달(표시/수정)·카드 보기에 반영
+- 책등은 마우스를 올리면 `게임명 · 구입처 · 구매 날짜`가 툴팁으로 보입니다
+- 검색어에 구입처도 포함됩니다
+
+## 화면
+
+### 책장 `/`
+- 나무 책장에 게임 상자가 책등을 보이며 꽂힌 뷰, 카드 보기 전환
+- 검색(제목·키워드·나만의 항목·수업 기관·구입처), 동적 키워드 필터, 정렬 4종
 - 컬렉션 요약: 게임 종류 / 상자 개수 / 플레이 횟수 / 수업 횟수
-- 정렬: 최근 추가순 · 이름순 · 플레이 많은 순 · 수업 많은 순
-- 게임이 적을 때는 아래 선반에 소품을 두어 빈 책장이 허전하지 않게 했습니다.
 
-### ② 게임 상세 (모달 · 모바일에서는 바텀시트)
-- **게임 정보**: 보유 개수, 구입 가격, 책등 색, 등록일, 키워드, 나만의 항목(키-값)
-- **보드라이프·BGG 자리**: 인원 / 시간 / 권장 연령 (2단계 자동 연동 예정)
-- **플레이 기록**: 날짜·함께한 사람·메모 추가/삭제
-- **수업 기록**: 날짜·기관·대상(학년)·회기·메모 추가/삭제
-- 게임 정보 수정(제목·개수·가격·색·키워드·나만의 항목), 게임 삭제(기록 함께 삭제 확인)
-
-### ③ 게임 추가 `/add`
-- 상자 사진 촬영/선택(`accept="image/*" capture="environment"`)과 미리보기
-  - 긴 변 720px · JPEG 0.72로 압축해 브라우저에 저장합니다.
-- **“사진에서 게임 정보 읽기”** 버튼: 2단계 예정 안내(토스트)만 띄우고 저장을 막지 않습니다.
-- 필수 입력은 게임 이름 하나. 보유 개수(기본 1), 구입 가격(원), 책등 색(12색 + 직접 선택), 키워드 태그, 나만의 항목
-- 첫 플레이 기록·첫 수업 기록은 접어 두었다가 원할 때만 입력
-- 저장 후 책장으로 돌아가 새 게임을 잠깐 강조 표시
-
-### ④ 그 외
-- 모바일(390px)~데스크톱(1440px) 반응형, 다크 모드 지원
-- 키보드 `/`로 검색, `Esc`로 모달 닫기
-- 상자 사진·기록은 이 브라우저에만 저장(외부 전송 없음)
+### 게임 상세 (모달 · 모바일 바텀시트)
+- 보유 개수·구입 가격·**구입처**·**구매 날짜**·책등 색·등록일
+- 게임 정보 패널: 인원·시간·연령, 출처 배지(보드라이프/BGG/AI/직접 입력), 원제, 표지 이미지, `정보 다시 조회`, `보드라이프에서 보기`
+- 키워드·나만의 항목 수정, 플레이 기록·수업 기록 추가/삭제, 게임 삭제
 
 ## 폴더 구조
 
@@ -59,86 +82,78 @@ npm start
 projects/boardgame-shelf/
 ├─ src/
 │  ├─ app/
-│  │  ├─ layout.tsx          # 메타데이터·폰트·뷰포트
-│  │  ├─ globals.css         # 색 토큰, 책장/책등 스타일, 공통 컴포넌트 클래스
-│  │  ├─ page.tsx            # 책장 화면
-│  │  ├─ add/page.tsx        # 게임 추가 화면
-│  │  └─ icon.svg            # 앱 아이콘
+│  │  ├─ layout.tsx            # 메타데이터·폰트·뷰포트
+│  │  ├─ globals.css           # 색 토큰, 책장/책등 스타일, 공통 컴포넌트 클래스
+│  │  ├─ page.tsx              # 책장 화면
+│  │  ├─ add/page.tsx          # 게임 추가 화면
+│  │  ├─ api/extract/route.ts  # 사진 → 게임 목록 (Gemini)
+│  │  ├─ api/lookup/route.ts   # 게임 정보 조회 (보드라이프 → BGG → AI)
+│  │  └─ icon.svg
 │  ├─ components/
-│  │  ├─ ShelfScreen.tsx     # 책장 화면 상태·필터·정렬·모달 연결
-│  │  ├─ ShelfGrid.tsx       # 나무 책장 + 책등 배치 + 소품
-│  │  ├─ GameSpine.tsx       # 책등 한 권
-│  │  ├─ GameCard.tsx        # 카드 보기 한 장
-│  │  ├─ GameDetail.tsx      # 상세 모달(정보/플레이/수업)
-│  │  ├─ AddGameScreen.tsx   # 게임 추가 폼
-│  │  ├─ form-fields.tsx     # 수량 스테퍼, 키워드 태그 입력
-│  │  ├─ ColorPicker.tsx     # 책등 색 선택
-│  │  ├─ CustomFieldsEditor.tsx
-│  │  ├─ ShelfControls.tsx   # 검색·보기 전환·정렬
-│  │  ├─ Toast.tsx
-│  │  └─ icons.tsx
+│  │  ├─ ShelfScreen.tsx       # 책장 상태·필터·정렬·모달 연결
+│  │  ├─ ShelfGrid.tsx         # 나무 책장 + 책등 배치 + 소품
+│  │  ├─ GameSpine.tsx         # 책등 한 권
+│  │  ├─ GameCard.tsx          # 카드 보기 한 장
+│  │  ├─ GameDetail.tsx        # 상세 모달(정보/플레이/수업)
+│  │  ├─ AddGameScreen.tsx     # 사진 등록·일괄 목록·저장
+│  │  ├─ PhotoPicker.tsx       # 카메라/앨범 입력, 썸네일
+│  │  ├─ BatchEditor.tsx       # 일괄 편집 목록
+│  │  ├─ form-fields.tsx       # 수량 스테퍼, 키워드 태그 입력
+│  │  ├─ ColorPicker.tsx, CustomFieldsEditor.tsx, ShelfControls.tsx, Toast.tsx, icons.tsx
 │  ├─ hooks/
-│  │  └─ useGames.ts         # 목록 로드·추가·수정·삭제
+│  │  └─ useGames.ts           # 목록 로드·추가(단건/일괄)·수정·삭제
 │  ├─ lib/
-│  │  ├─ storage.ts          # 저장소 인터페이스 + localStorage 어댑터
-│  │  ├─ sample-games.ts     # 예시 게임 6종
-│  │  ├─ colors.ts           # 책등 색·그라데이션
-│  │  ├─ utils.ts            # 날짜·가격·id·태그 유틸
-│  │  └─ image.ts            # 사진 압축
+│  │  ├─ storage.ts            # 저장소 인터페이스 + localStorage 어댑터 (createMany 포함)
+│  │  ├─ batch.ts              # 등록 목록 행 타입·변환 헬퍼
+│  │  ├─ extract.ts            # 사진 → 게임 목록 프롬프트·스키마 (서버)
+│  │  ├─ lookup.ts             # 보드라이프·BGG·Gemini 조회와 합치기 (서버)
+│  │  ├─ gemini.ts             # Gemini REST 래퍼 (서버)
+│  │  ├─ sample-games.ts       # 예시 게임 6종 (구입처·구매 날짜 포함)
+│  │  ├─ colors.ts, utils.ts, image.ts
 │  └─ types/
-│     └─ boardgame.ts        # Boardgame / PlayLog / ClassLog / CustomField …
-├─ public/fonts/             # Pretendard, 나눔명조 (앱에 포함)
-├─ previews/                 # 화면 미리보기 PNG (작업 공간에만 두고 저장소에는 올리지 않음)
-├─ .env.example              # 2단계 Firebase 설정 예시
+│     └─ boardgame.ts          # Boardgame / PlayLog / ClassLog / ExtractedGame / LookupResult …
+├─ public/fonts/               # Pretendard, 나눔명조 (앱에 포함)
+├─ previews/                   # 화면 미리보기 PNG (작업 공간에만 두고 저장소에는 올리지 않음)
+├─ .env.example
 └─ README.md
 ```
 
 ## 데이터 저장 방식
 
-- 키: `boardgame-shelf.games.v1` (게임 배열), `boardgame-shelf.view.v1` (책장/카드 보기 기억)
+- 키: `boardgame-shelf.games.v1` (게임 배열), `boardgame-shelf.view.v1` (보기 방식)
 - 모든 화면은 `src/lib/storage.ts`의 **`BoardgameStorage` 인터페이스**만 사용합니다.
-  - `list` · `get` · `create` · `update` · `remove` · `resetToSamples`
-- localStorage 어댑터는 쓰기 작업을 큐로 직렬화해, 빠르게 여러 번 저장해도 데이터가 엇갈리지 않습니다.
+  - `list` · `get` · `create` · `createMany` · `update` · `remove` · `resetToSamples`
+- localStorage 어댑터는 쓰기를 큐로 직렬화합니다. 일괄 등록은 한 번의 쓰기로 저장합니다.
 - 저장값이 손상되면 원문을 `.broken.<timestamp>` 키로 남겨 두고 예시 데이터로 복구합니다.
 
-## 2단계 로드맵 (구글 로그인 · 자동 인식)
+## 다음 단계 (Firebase 로그인)
 
-1. **Firebase 프로젝트 생성** → Authentication에서 Google 로그인 사용 설정
-2. `.env.example`을 `.env.local`로 복사해 Firebase 웹 앱 설정값 입력
-3. **Firestore 어댑터 추가**: `users/{uid}/games/{gameId}` 문서에 `Boardgame` 그대로 저장
-   - `src/lib/storage.ts`의 `getBoardgameStorage()`가 로그인 상태에 따라 `FirestoreBoardgameStorage`를 돌려주게 교체
-   - 화면 코드는 수정할 필요 없음
-4. **사진 자동 인식**: 사진 업로드 → 서버 Route Handler에서 OCR로 게임명 추출
-5. **보드라이프 / BGG 조회**: 추출한 이름으로 검색해 인원·시간·연령·표지 이미지를 `meta`에 채움
-6. **사진 저장**: localStorage 대신 Firebase Storage URL을 `coverImage`에 저장
-7. **배포**: Vercel에 GitHub 저장소 연결(환경 변수 등록) → 휴대폰 홈 화면에 추가
-
-### 2단계에서 그대로 쓸 수 있게 해 둔 것
-- `GameMeta.source` 필드(`boardlife` | `bgg` | `manual`)
-- 상세 화면의 “게임 정보” 자리(인원·시간·연령)와 “2단계 자동 연동” 배지
-- 추가 화면의 사진 업로드·미리보기·압축 파이프라인
-- 로그인 상태 버튼과 안내 문구
-
-## 미리보기
-
-화면 미리보기 PNG는 저장소를 가볍게 두려고 올리지 않았습니다. 아래 명령으로 앱을 실행하면 같은 화면을 바로 볼 수 있습니다.
-
-| 화면 | 경로 |
-| --- | --- |
-| 책장 | `/` |
-| 카드 보기 | `/` → 상단 `카드 보기` 전환 |
-| 상세 | 책장에서 게임 선택 |
-| 추가 | `/add` |
+1. Firebase 프로젝트 → Authentication Google 로그인 사용 설정
+2. `.env.local`에 Firebase 웹 앱 설정값 입력
+3. `FirestoreBoardgameStorage` 추가 → `getBoardgameStorage()`만 교체 (화면 코드는 그대로)
+4. 사진을 Firebase Storage에 올리고 `coverImage`에 URL 저장
+5. Vercel 배포 + 환경 변수(`GEMINI_API_KEY`) 등록 → 휴대폰 홈 화면에 추가
 
 ## 검증한 것
-- `npm run build` 통과 (TypeScript 오류 0)
-- 데스크톱·모바일에서 책장/카드/상세/추가 화면 렌더링
-- 게임 추가 → 목록 반영 → 상세에서 삭제까지 실제 브라우저에서 확인
-- 검색·키워드 필터·정렬·보기 전환·샘플 초기화 동작 확인
+
+- `npx tsc --noEmit` 통과, `npm run build` 통과
+- Playwright(headless Chromium)로 실제 빌드 서버에 대해 확인:
+  - 책장 6종 렌더링
+  - `/add`의 카메라 input(`capture="environment"`)과 앨범 input(`multiple`, capture 없음) 분리
+  - 사진 2장 업로드 → 썸네일 → `사진에서 게임 읽기`
+  - 키가 없을 때 `configured:false` 안내 + 예시 채우기/직접 입력 제공
+  - 예시 2줄 편집(이름·가격·수량·구입처·구매 날짜) → 일괄 등록 → 책장 8종, 토스트, 저장값 확인
+  - 상세 모달에서 구입처·구매 날짜 표시/수정/저장
+  - 카드 보기의 구입처 표시, 구입처 검색
+  - 한 개 직접 입력 등록
+  - `/api/extract` `{configured:false}`, `/api/lookup` `source:manual` + 보드라이프 링크 + 대체 경로 안내
+  - 잘못된 `GEMINI_API_KEY`로도 500 없이 안내 문구 반환
 
 ## 참고
-- 1단계는 **이 브라우저에만** 저장됩니다. 브라우저 데이터를 지우면 기록도 사라지니, 2단계 로그인 연동 전에는 중요한 기록을 따로 백업해 두세요.
-- 외부 계정 연결·배포는 하지 않았습니다. `Google 로그인`과 사진 자동 인식은 2단계에서 연결됩니다.
+
+- 보드라이프는 서버에서 Cloudflare로 막혀 있어 자동 조회가 되지 않는 경우가 많습니다. 그때는 BGG → AI → 직접 입력 순서로 넘어가고, 화면에는 항상 **보드라이프 검색 링크**가 있습니다.
+- BGG XML API2는 2024년부터 등록 토큰을 요구합니다. 토큰이 없으면 BGG 단계만 건너뜁니다.
+- 기록은 **이 브라우저에만** 저장됩니다. 브라우저 데이터를 지우면 사라지니 중요한 기록은 따로 백업해 두세요.
 
 ## 글꼴
 화면이 기기마다 같게 보이도록 Pretendard와 나눔명조를 `public/fonts/`에 포함했습니다. 두 글꼴 모두 SIL Open Font License 1.1이며 자세한 출처는 `public/fonts/LICENSE.md`에 적어 두었습니다.

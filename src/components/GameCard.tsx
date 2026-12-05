@@ -2,7 +2,7 @@
 
 import type { Boardgame } from "@/types/boardgame";
 import { coverGradient } from "@/lib/colors";
-import { formatWon } from "@/lib/utils";
+import { formatDateDot, formatWon } from "@/lib/utils";
 
 export function GameCard({
   game,
@@ -67,6 +67,13 @@ export function GameCard({
             플레이 {game.playLogs.length} · 수업 {game.classLogs.length}
           </span>
         </div>
+        {game.purchasePlace || game.purchaseDate ? (
+          <p className="mt-1.5 truncate text-[10.5px] text-faint">
+            {game.purchasePlace ? `구입처 ${game.purchasePlace}` : null}
+            {game.purchasePlace && game.purchaseDate ? " · " : null}
+            {game.purchaseDate ? formatDateDot(game.purchaseDate) : null}
+          </p>
+        ) : null}
       </div>
     </button>
   );
