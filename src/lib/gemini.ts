@@ -5,7 +5,9 @@
  * 호출하지 않고 `configured: false` 상태를 돌려줍니다.
  */
 
-const DEFAULT_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+// 2026-12 기준: gemini-2.5-flash·gemini-2.0-flash는 신규 키에서 404로 막혀 있어
+// 현재 GA + 무료 티어가 되는 Flash 계열을 앞에 둡니다. 앞에서부터 순서대로 시도합니다.
+const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
 
 export function geminiApiKey(): string | null {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -166,6 +168,10 @@ export async function geminiJson(options: {
     }
   }
 
+  // 모든 모델이 404였을 때는 마지막 모델만이 아니라 시도한 목록 전체를 알려 줍니다.
+  if (lastStatus === 404) {
+    lastError = `Gemini 모델(${geminiModels().join(", ")})을 찾을 수 없어요.`;
+  }
   return { ok: false, error: lastError, status: lastStatus };
 }
 

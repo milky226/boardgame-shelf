@@ -37,7 +37,7 @@ npm start
 ### ② 사진에서 게임 읽기 — `POST /api/extract`
 - 상자 사진: 게임 이름(한 사진에 여러 상자여도 각각), 원제
 - 영수증 사진: 게임 이름·가격·수량·**구입처**·**구매 날짜**
-- Google Gemini REST API(`gemini-2.5-flash`, 실패 시 `gemini-2.0-flash`)에 `responseSchema`로 구조화된 JSON을 요청합니다. SDK 없이 native `fetch`만 씁니다.
+- Google Gemini REST API(`gemini-3.8-flash` → 실패 시 `gemini-3.5-flash-lite` → `gemini-2.5-flash-lite` 순서)에 `responseSchema`로 구조화된 JSON을 요청합니다. `GEMINI_MODEL`을 지정하면 그 모델을 가장 먼저 시도합니다. SDK 없이 native `fetch`만 씁니다.
 - `GEMINI_API_KEY`가 없으면 **200 + `{ configured: false, message }`** 로 답하고, 화면은 안내 문구와 함께 **직접 입력 / 예시로 채우기** 버튼을 보여 줍니다. 앱이 멈추지 않습니다.
 - 응답 스키마가 거부되면(400) 스키마 없이 JSON만 요청해 한 번 더 시도합니다.
 - 키가 잘못된 경우도 화면에 "GEMINI_API_KEY를 확인해 주세요"로 안내합니다.
