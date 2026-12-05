@@ -25,6 +25,8 @@ export const SAMPLE_GAMES: Boardgame[] = [
       playTimeMinutes: 30,
       minAge: 10,
       originalTitle: "Splendor",
+      // 보드라이프 표(boardlife-index.ts)에 확인된 박스 이미지
+      imageUrl: "https://img.boardlife.co.kr/wys2/swf_upload/2023/11/19/1700324061316293_lg_w300.jpg",
       boardlifeUrl: "https://boardlife.co.kr/game/3516",
       boardlifeGameId: 3516,
       source: "boardlife",

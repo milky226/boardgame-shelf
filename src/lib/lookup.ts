@@ -8,15 +8,15 @@
  * 3) 둘 다 안 되면 GEMINI_API_KEY가 있을 때만 AI 추정으로 채웁니다.
  * 4) 그래도 없으면 `manual`로 돌려주고, 사용자가 직접 확인할 수 있게
  *    보드라이프 검색 링크를 항상 함께 줍니다.
- * 5) 정보를 어디서 가져왔든(보드라이프·BGG·AI 모두) NAVER API HUB 이미지 검색으로
- *    한국판 상자 이미지를 함께 찾아 `coverImage`·`imageCandidates`에 담습니다.
- *    (Gemini가 성공해도 이미지는 따로 채워야 정보와 사진이 같이 보입니다.
- *     한국판 상자 사진이 있는 네이버 이미지를 BGG 표지보다 먼저 씁니다.)
+ * 5) 상자 이미지는 **보드라이프 표(`boardlife-index.ts`)에 확인된 박스 사진(coverImage)을 가장 먼저**
+ *    씁니다. 표에 이미지가 없을 때만 NAVER API HUB 이미지 검색으로 한국판 상자 이미지를 찾아
+ *    `coverImage`·`imageCandidates`에 담고, 그것도 없으면 보드라이프·BGG가 준 표지를 씁니다.
+ *    (Gemini가 성공해도 이미지는 따로 채워야 정보와 사진이 같이 보입니다.)
  */
 import type { GameMeta, LookupResult, MetaSource } from "@/types/boardgame";
 import { geminiJson, geminiApiKey } from "@/lib/gemini";
-import { naverBoxImages } from "@/lib/naver";
-import { boardlifeGameUrlById, findBoardlifeId } from "@/lib/boardlife-index";
+import { naverBoxImages, type NaverImageResult } from "@/lib/naver";
+import { boardlifeGameUrlById, findBoardlifeEntry } from "@/lib/boardlife-index";
 
 export function boardlifeSearchUrl(title: string): string {
   return `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title.trim())}`;
@@ -237,7 +237,10 @@ function hasNumbers(value: Partial<GameMeta>): boolean {
 export async function lookupGame(rawTitle: string): Promise<LookupResult> {
   const title = rawTitle.trim().slice(0, 80);
   // 표에 게임번호가 있으면 그 게임 페이지로 바로 연결합니다(검색 링크 대신).
-  const boardlifeGameId = title ? findBoardlifeId(title) : null;
+  // 표에 확인된 박스 이미지가 있으면 그것을 가장 먼저 씁니다.
+  const entry = title ? findBoardlifeEntry(title) : null;
+  const boardlifeGameId = entry?.id ?? null;
+  const tableCoverImage = entry?.coverImage ?? null;
   const boardlifeUrl = boardlifeGameId ? boardlifeGameUrlById(boardlifeGameId) : boardlifeSearchUrl(title);
   if (!title) {
     return {
@@ -255,7 +258,8 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
   let found: (Partial<GameMeta> & { title?: string; confidence?: number }) | null = null;
 
   // 상자 이미지는 정보 조회와 따로, 동시에 찾기 시작합니다(키가 없으면 바로 안내만 돌려줍니다).
-  const naverPromise = naverBoxImages(title);
+  // 표에 보드라이프 박스 사진이 있으면 네이버 검색은 건너뜁니다(호출·시간을 아낍니다).
+  const naverPromise = tableCoverImage ? null : naverBoxImages(title);
 
   // 1) 보드라이프 — 표에 번호가 있으면 서버에서 차단되는 검색·상세 조회를 건너뜁니다.
   //    (번호는 이미 알고 있으니 링크는 정확하고, 응답만 빨라집니다. 차단 안내도 남기지 않습니다.)
@@ -322,9 +326,21 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
     notes.push("GEMINI_API_KEY가 없어 AI 추정은 건너뛰었어요.");
   }
 
-  // 4) 네이버 상자 이미지 (원제(영문)로도 한 번 더 시도)
-  let naver = await naverPromise;
-  if (naver.imageCandidates.length === 0 && found?.originalTitle && found.originalTitle.trim() !== title) {
+  // 4) 상자 이미지 — 표에 있으면 그 사진, 없으면 네이버 이미지 검색(원제(영문)로도 한 번 더 시도)
+  let naver: NaverImageResult = tableCoverImage
+    ? {
+        configured: true,
+        coverImage: tableCoverImage,
+        imageCandidates: [tableCoverImage],
+        notes: ["보드라이프 표에 있는 박스 이미지를 썼어요."],
+      }
+    : await naverPromise!;
+  if (
+    !tableCoverImage &&
+    naver.imageCandidates.length === 0 &&
+    found?.originalTitle &&
+    found.originalTitle.trim() !== title
+  ) {
     const alt = await naverBoxImages(found.originalTitle);
     if (alt.imageCandidates.length > 0) naver = alt;
   }
@@ -338,7 +354,7 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
         maxPlayers: found.maxPlayers,
         playTimeMinutes: found.playTimeMinutes,
         minAge: found.minAge,
-        imageUrl: naver.coverImage ?? found.imageUrl,
+        imageUrl: tableCoverImage ?? naver.coverImage ?? found.imageUrl,
         coverImage: naver.coverImage,
         imageCandidates: naver.imageCandidates,
         keywords: found.keywords,

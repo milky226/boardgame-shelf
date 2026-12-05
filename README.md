@@ -50,7 +50,11 @@ npm start
 
 응답의 `source`(`boardlife` | `bgg` | `ai` | `manual`)와 `notes`로 **어디서 가져온 정보인지** 화면에 표시합니다. 결과는 12시간 메모리 캐시합니다.
 
-### ③-2 한국판 상자 이미지 — NAVER API HUB 이미지 검색 (선택)
+### ③-2 한국판 상자 이미지 — 보드라이프 표 → NAVER API HUB 이미지 검색 (선택)
+**표에 박스 사진이 있으면 그것을 가장 먼저 씁니다.** `src/lib/boardlife-index.ts`의 게임 중 유경님 보드라이프 라이브러리에서 확인한 69종은 `img.boardlife.co.kr` 박스 사진(`coverImage`)을 함께 갖고 있어, 이 게임들은 네이버 검색 없이 바로 한국판 상자가 보입니다(서버 호출도 아낍니다). 표에 이미지가 없을 때만 아래 네이버 이미지 검색을 씁니다.
+
+박스 사진은 `GET /api/cover?url=…`를 거쳐 **우리 주소에서** 내려줍니다(`src/lib/cover.ts`). 교차 출처 이미지를 막는 브라우저에서도 상자가 그대로 보이게 하려는 것이고, 허용 주소는 `img.boardlife.co.kr` 하나뿐입니다(열린 프록시가 되지 않도록). 한 번 받은 이미지는 CDN·브라우저가 오래 보관합니다.
+
 2026년 네이버 검색 API가 **NAVER API HUB**(네이버 클라우드 플랫폼)로 이관되어, 옛 `openapi.naver.com` 주소는 쓰지 않습니다. 쇼핑 검색 API는 2026-07-31 종료되어 아예 쓰지 않고, **이미지 검색으로만** 상자 사진을 찾습니다.
 - `GET https://naverapihub.apigw.ntruss.com/search/v1/image?query=...&display=20&sort=sim&filter=all&format=json`
 - 헤더 `X-NCP-APIGW-API-KEY-ID`(Client ID) · `X-NCP-APIGW-API-KEY`(Client Secret) ← `.env.local`의 `NAVER_CLIENT_ID` · `NAVER_CLIENT_SECRET`
@@ -97,6 +101,7 @@ projects/boardgame-shelf/
 │  │  ├─ add/page.tsx          # 게임 추가 화면
 │  │  ├─ api/extract/route.ts  # 사진 → 게임 목록 (Gemini)
 │  │  ├─ api/lookup/route.ts   # 게임 정보 조회 (보드라이프 → BGG → AI + 네이버 이미지)
+│  │  ├─ api/cover/route.ts    # 보드라이프 박스 사진을 우리 주소로 내려주는 통로
 │  │  └─ icon.svg
 │  ├─ components/
 │  │  ├─ ShelfScreen.tsx       # 책장 상태·필터·정렬·모달 연결
@@ -118,10 +123,11 @@ projects/boardgame-shelf/
 │  │  ├─ lookup.ts             # 보드라이프·BGG·Gemini 조회와 합치기 (서버)
 │  │  ├─ gemini.ts             # Gemini REST 래퍼 (서버)
 │  │  ├─ sample-games.ts       # 예시 게임 6종 (구입처·구매 날짜 포함)
-│  │  ├─ colors.ts, utils.ts, image.ts
+│  │  ├─ colors.ts, utils.ts, image.ts, cover.ts
 │  └─ types/
 │     └─ boardgame.ts          # Boardgame / PlayLog / ClassLog / ExtractedGame / LookupResult …
 ├─ public/fonts/               # Pretendard, 나눔명조 (앱에 포함)
+├─ scripts/verify-boardlife.mts # 보드라이프 표 검사 (npm run verify:boardlife)
 ├─ previews/                   # 화면 미리보기 PNG (작업 공간에만 두고 저장소에는 올리지 않음)
 ├─ .env.example
 └─ README.md
@@ -146,6 +152,9 @@ projects/boardgame-shelf/
 ## 검증한 것
 
 - `npx tsc --noEmit` 통과, `npm run build` 통과
+- `npm run verify:boardlife` 통과 (표 197줄 · 라이브러리 69종 · 박스 이미지 69개 · 판본 혼동 검사)
+- 박스 이미지 69개 주소 모두 HTTP 200 `image/jpeg` 확인, `/api/cover` 경유 시 화면에서 실제로 그려짐(naturalWidth>0)
+- `/api/cover`: 보드라이프 주소 200 · 다른 호스트 400 · 없는 파일 404
 - Playwright(headless Chromium)로 실제 빌드 서버에 대해 확인:
   - 책장 6종 렌더링
   - `/add`의 카메라 input(`capture="environment"`)과 앨범 input(`multiple`, capture 없음) 분리
@@ -155,14 +164,19 @@ projects/boardgame-shelf/
   - 상세 모달에서 구입처·구매 날짜 표시/수정/저장
   - 카드 보기의 구입처 표시, 구입처 검색
   - 한 개 직접 입력 등록
-  - `/api/extract` `{configured:false}`, `/api/lookup` `source:manual` + 보드라이프 링크 + 대체 경로 안내
+  - `/api/extract` `{configured:false}`
+  - 표에 있는 게임 10종(할리갈리·도블·도블 자이언트·마이 드림 카페·페이퍼 사파리·타코 캣 고트 치즈 피자·패치워크: 조각보·플립 7·우봉고 미니·스플렌더)의 `/api/lookup`이 각자 게임번호·박스 이미지를 돌려줌
+  - 우봉고 3D는 게임번호 없이 검색 링크, 박스 이미지 없음(우봉고 미니와 섞이지 않음)
+  - `/add`에서 "할리갈리" 조회 → 행에 박스 이미지·`/game/2145` → 책장에 꽂기 → 카드·상세에 같은 박스 이미지, 저장된 `meta.imageUrl`·`boardlifeGameId` 확인
 - 상세 모달의 "보드라이프에서 보기" 링크: 스플렌더 `/game/3516`, 루미큐브 클래식 `/game/2061`, 카탄 `/game/274`, 표에 없는 우봉고 3D·딕싯·다빈치 코드는 검색 링크
   - 잘못된 `GEMINI_API_KEY`로도 500 없이 안내 문구 반환
 
 ## 참고
 
 - 보드라이프는 서버에서 Cloudflare로 막혀 있어 자동 조회가 되지 않는 경우가 많습니다. 그때는 BGG → AI → 직접 입력 순서로 넘어가고, 화면에는 항상 **보드라이프 링크**가 있습니다.
-- 게임 이름 → 보드라이프 게임번호 표(`src/lib/boardlife-index.ts`, 136종)에 있는 게임은 검색 결과 대신 `https://boardlife.co.kr/game/{번호}` 게임 페이지로 바로 연결합니다(표에 번호가 있으면 서버 검색도 건너뛰어 응답이 빠릅니다). 표에 없는 게임은 지금처럼 검색 링크로 엽니다.
+- 게임 이름 → 보드라이프 게임번호 표(`src/lib/boardlife-index.ts`, **197종**)에 있는 게임은 검색 결과 대신 `https://boardlife.co.kr/game/{번호}` 게임 페이지로 바로 연결합니다(표에 번호가 있으면 서버 검색도 건너뛰어 응답이 빠릅니다). 표에 없는 게임은 지금처럼 검색 링크로 엽니다.
+- 표의 69종은 유경님 보드라이프 라이브러리에서 확인한 것으로, 게임번호와 함께 박스 이미지(`coverImage`)도 들어 있습니다. 같은 번호에 이름이 둘인 판본(`11304` 마이 드림 카페 / 페이퍼 사파리)은 줄을 두 개 두었고, 원제·다른 이름(`aliases`)으로도 찾힙니다.
+- 표 검사: `npm run verify:boardlife` (표 197줄 전수, 라이브러리 69종 이름·원제·박스 이미지, 우봉고 미니/우봉고 3D·도블/도블 자이언트 같은 판본 혼동 여부)
 - BGG XML API2는 2024년부터 등록 토큰을 요구합니다. 토큰이 없으면 BGG 단계만 건너뜁니다.
 - 기록은 **이 브라우저에만** 저장됩니다. 브라우저 데이터를 지우면 사라지니 중요한 기록은 따로 백업해 두세요.
 

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "verify:boardlife": "node --experimental-strip-types scripts/verify-boardlife.mts"
   },
   "dependencies": {
     "next": "15.5.29",
