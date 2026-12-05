@@ -10,8 +10,9 @@ export const maxDuration = 45;
  * GET  /api/lookup?title=스플렌더
  *
  * 보드라이프 → BGG → Gemini 순서로 시도하고, 어디서 가져왔는지(source)와
- * 보드라이프 검색 링크를 함께 돌려줍니다. 실패해도 200으로 manual을 돌려줘
- * 화면이 막히지 않습니다.
+ * 보드라이프 검색 링크를 함께 돌려줍니다. NAVER API HUB 이미지 검색은 정보 조회와
+ * 별개로 함께 돌아서 한국판 상자 이미지(`coverImage`·`imageCandidates`)를 담습니다.
+ * 실패해도 200으로 manual을 돌려줘 화면이 막히지 않습니다.
  */
 export async function POST(request: Request) {
   let body: unknown;

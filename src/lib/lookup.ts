@@ -6,9 +6,14 @@
  * 3) 둘 다 안 되면 GEMINI_API_KEY가 있을 때만 AI 추정으로 채웁니다.
  * 4) 그래도 없으면 `manual`로 돌려주고, 사용자가 직접 확인할 수 있게
  *    보드라이프 검색 링크를 항상 함께 줍니다.
+ * 5) 정보를 어디서 가져왔든(보드라이프·BGG·AI 모두) NAVER API HUB 이미지 검색으로
+ *    한국판 상자 이미지를 함께 찾아 `coverImage`·`imageCandidates`에 담습니다.
+ *    (Gemini가 성공해도 이미지는 따로 채워야 정보와 사진이 같이 보입니다.
+ *     한국판 상자 사진이 있는 네이버 이미지를 BGG 표지보다 먼저 씁니다.)
  */
 import type { GameMeta, LookupResult, MetaSource } from "@/types/boardgame";
 import { geminiJson, geminiApiKey } from "@/lib/gemini";
+import { naverBoxImages } from "@/lib/naver";
 
 export function boardlifeSearchUrl(title: string): string {
   return `https://boardlife.co.kr/search.php?query=${encodeURIComponent(title.trim())}`;
@@ -244,6 +249,9 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
   const notes: string[] = [];
   let found: (Partial<GameMeta> & { title?: string; confidence?: number }) | null = null;
 
+  // 상자 이미지는 정보 조회와 따로, 동시에 찾기 시작합니다(키가 없으면 바로 안내만 돌려줍니다).
+  const naverPromise = naverBoxImages(title);
+
   // 1) 보드라이프
   try {
     const { hits } = await boardlifeSearch(title);
@@ -306,6 +314,14 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
     notes.push("GEMINI_API_KEY가 없어 AI 추정은 건너뛰었어요.");
   }
 
+  // 4) 네이버 상자 이미지 (원제(영문)로도 한 번 더 시도)
+  let naver = await naverPromise;
+  if (naver.imageCandidates.length === 0 && found?.originalTitle && found.originalTitle.trim() !== title) {
+    const alt = await naverBoxImages(found.originalTitle);
+    if (alt.imageCandidates.length > 0) naver = alt;
+  }
+  notes.push(...naver.notes);
+
   const base: LookupResult = found
     ? {
         title: found.title?.trim() || title,
@@ -314,7 +330,9 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
         maxPlayers: found.maxPlayers,
         playTimeMinutes: found.playTimeMinutes,
         minAge: found.minAge,
-        imageUrl: found.imageUrl,
+        imageUrl: naver.coverImage ?? found.imageUrl,
+        coverImage: naver.coverImage,
+        imageCandidates: naver.imageCandidates,
         keywords: found.keywords,
         source,
         boardlifeUrl,
@@ -330,6 +348,8 @@ export async function lookupGame(rawTitle: string): Promise<LookupResult> {
         title,
         source: "manual",
         boardlifeUrl,
+        coverImage: naver.coverImage,
+        imageCandidates: naver.imageCandidates,
         notes,
         message:
           "자동으로 찾지 못했어요. 아래 보드라이프 검색에서 확인하고 직접 적어 주세요.",

@@ -58,8 +58,10 @@ export interface GameMeta {
   minAge?: number;
   /** 원제 (예: Splendor) */
   originalTitle?: string;
-  /** 표지 이미지 주소 (BGG CDN 등 외부 URL) */
+  /** 표지 이미지 주소 (BGG CDN · 네이버 이미지 검색 등 외부 URL) */
   imageUrl?: string;
+  /** 골라 쓸 수 있는 상자 이미지 후보 (네이버 이미지 검색 결과) */
+  imageCandidates?: string[];
   /** 보드라이프 검색/상세 링크 */
   boardlifeUrl?: string;
   /** 게임 분류 키워드 (예: 전략, 파티) */
@@ -158,7 +160,12 @@ export interface LookupResult {
   maxPlayers?: number;
   playTimeMinutes?: number;
   minAge?: number;
+  /** 기존 표지 이미지 (보드라이프·BGG가 준 주소) */
   imageUrl?: string;
+  /** 네이버 이미지 검색에서 고른 상자 이미지 (가장 잘 맞는 한 장) */
+  coverImage?: string;
+  /** 화면에서 골라 쓸 수 있는 상자 이미지 후보 (최대 5개) */
+  imageCandidates?: string[];
   keywords?: string[];
   source: MetaSource;
   /** 보드라이프에서 검색한 링크 (사용자가 직접 확인할 수 있게) */

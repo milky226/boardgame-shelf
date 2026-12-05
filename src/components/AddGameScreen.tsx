@@ -250,7 +250,12 @@ export function AddGameScreen() {
           playTimeMinutes: result.playTimeMinutes ?? row.meta.playTimeMinutes,
           minAge: result.minAge ?? row.meta.minAge,
           originalTitle: result.originalTitle ?? row.meta.originalTitle,
-          imageUrl: result.imageUrl ?? row.meta.imageUrl,
+          // 네이버에서 찾은 상자 이미지를 먼저 쓰고, 없으면 기존 표지 이미지를 그대로 둡니다.
+          // 내가 올린 상자 사진(coverImage)이 있으면 조회 결과로 덮지 않습니다.
+          imageUrl: row.coverImage
+            ? row.meta.imageUrl
+            : (result.coverImage ?? result.imageUrl ?? row.meta.imageUrl),
+          imageCandidates: result.imageCandidates ?? row.meta.imageCandidates,
           keywords: result.keywords ?? row.meta.keywords,
           source: result.source,
           lookedUpAt: new Date().toISOString(),
@@ -276,7 +281,10 @@ export function AddGameScreen() {
     const row = rows.find((item) => item.key === key);
     const title = row?.title.trim();
     if (!title) return;
-    patchRow(key, { lookup: "loading", lookupMessage: "보드라이프 → BGG → AI 순서로 찾는 중..." });
+    patchRow(key, {
+      lookup: "loading",
+      lookupMessage: "보드라이프 → BGG → AI 정보와 네이버 상자 이미지를 찾는 중...",
+    });
     try {
       const response = await fetch("/api/lookup", {
         method: "POST",

@@ -3,6 +3,7 @@
 import type { Boardgame } from "@/types/boardgame";
 import { coverGradient } from "@/lib/colors";
 import { formatDateDot, formatWon } from "@/lib/utils";
+import { BoxCover } from "@/components/BoxCover";
 
 export function GameCard({
   game,
@@ -26,14 +27,12 @@ export function GameCard({
         className="card-cover relative h-36 w-full sm:h-40"
         style={{ background: coverGradient(game.spineColor) }}
       >
-        {game.coverImage ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={game.coverImage}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-95 transition duration-500 group-hover:scale-[1.04]"
-          />
-        ) : null}
+        {/* 고른 상자 이미지(네이버·직접 주소)가 있으면 그것, 없으면 내가 올린 사진 */}
+        <BoxCover
+          src={game.meta?.imageUrl || game.coverImage}
+          testId="game-cover"
+          className="absolute inset-0 h-full w-full object-cover opacity-95 transition duration-500 group-hover:scale-[1.04]"
+        />
         <span className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 p-4">
           <span className="font-display line-clamp-2 text-[20px] font-bold leading-tight text-[#fffaf0] drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)]">
             {game.title}

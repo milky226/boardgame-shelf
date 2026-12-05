@@ -50,6 +50,15 @@ npm start
 
 응답의 `source`(`boardlife` | `bgg` | `ai` | `manual`)와 `notes`로 **어디서 가져온 정보인지** 화면에 표시합니다. 결과는 12시간 메모리 캐시합니다.
 
+### ③-2 한국판 상자 이미지 — NAVER API HUB 이미지 검색 (선택)
+2026년 네이버 검색 API가 **NAVER API HUB**(네이버 클라우드 플랫폼)로 이관되어, 옛 `openapi.naver.com` 주소는 쓰지 않습니다. 쇼핑 검색 API는 2026-07-31 종료되어 아예 쓰지 않고, **이미지 검색으로만** 상자 사진을 찾습니다.
+- `GET https://naverapihub.apigw.ntruss.com/search/v1/image?query=...&display=20&sort=sim&filter=all&format=json`
+- 헤더 `X-NCP-APIGW-API-KEY-ID`(Client ID) · `X-NCP-APIGW-API-KEY`(Client Secret) ← `.env.local`의 `NAVER_CLIENT_ID` · `NAVER_CLIENT_SECRET`
+- 원본 이미지(`link`)를 쓰고, 없으면 섬네일로 대신합니다. 문서 제목에 게임 이름이 들어 있는 것만 남기고 부품·슬리브·가격비교 같은 잡음은 뺍니다.
+- 응답에 `coverImage`(가장 잘 맞는 한 장)와 `imageCandidates`(최대 5장)를 함께 담아, 책장 카드·상세 모달·`/add` 목록에서 골라 바꿀 수 있습니다. 내가 올린 상자 사진도 그대로 표지로 쓸 수 있습니다.
+- 키가 없거나 호출이 실패하면 오류 대신 `notes`로 안내만 남기고 앱은 그대로 동작합니다.
+- 게임 이름으로 못 찾으면 원제(영문)로 한 번 더 시도합니다.
+
 ### ④ 일괄 검토·일괄 등록 `/add`
 - 읽어 온 게임(또는 직접 추가한 게임)이 **편집 가능한 목록**으로 나옵니다.
 - 항목마다 체크박스, 이름, 가격, 수량, **구입처**, **구매 날짜**, 책등 색(12색), 키워드 수정
@@ -87,7 +96,7 @@ projects/boardgame-shelf/
 │  │  ├─ page.tsx              # 책장 화면
 │  │  ├─ add/page.tsx          # 게임 추가 화면
 │  │  ├─ api/extract/route.ts  # 사진 → 게임 목록 (Gemini)
-│  │  ├─ api/lookup/route.ts   # 게임 정보 조회 (보드라이프 → BGG → AI)
+│  │  ├─ api/lookup/route.ts   # 게임 정보 조회 (보드라이프 → BGG → AI + 네이버 이미지)
 │  │  └─ icon.svg
 │  ├─ components/
 │  │  ├─ ShelfScreen.tsx       # 책장 상태·필터·정렬·모달 연결

@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import type { BatchRow } from "@/lib/batch";
 import { SPINE_COLORS, isLightColor } from "@/lib/colors";
 import { cn, formatWon } from "@/lib/utils";
+import { BoxCover } from "@/components/BoxCover";
 import {
   CheckIcon,
   PlusIcon,
@@ -56,6 +58,7 @@ export function BatchEditor({
   lookingUpAll: boolean;
 }) {
   const checkedCount = rows.filter((row) => row.checked && row.title.trim()).length;
+  const [coverKey, setCoverKey] = useState<string | null>(null);
   const allChecked = rows.length > 0 && rows.every((row) => row.checked);
   const pendingLookup = rows.filter(
     (row) => row.checked && row.title.trim() && row.lookup !== "loading",
@@ -157,12 +160,34 @@ export function BatchEditor({
                     </span>
                   </label>
 
-                  {row.coverImage ? (
-                    <span className="mt-0.5 hidden h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-line sm:block">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={row.coverImage} alt="" className="h-full w-full object-cover" />
-                    </span>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setCoverKey((prev) => (prev === row.key ? null : row.key))}
+                    aria-expanded={coverKey === row.key}
+                    aria-label={`${index + 1}번 상자 이미지 고르기`}
+                    data-testid="row-cover"
+                    className={cn(
+                      "relative mt-0.5 h-11 w-11 shrink-0 overflow-hidden rounded-lg border bg-[var(--surface-2)] transition sm:h-12 sm:w-12",
+                      coverKey === row.key
+                        ? "border-accent ring-2 ring-[var(--accent)]"
+                        : "border-line hover:border-[var(--line-strong)]",
+                    )}
+                  >
+                    <BoxCover
+                      src={row.meta.imageUrl || row.coverImage}
+                      className="h-full w-full object-cover"
+                      placeholder={
+                        <span className="flex h-full w-full items-center justify-center text-[9.5px] leading-tight text-faint">
+                          이미지
+                        </span>
+                      }
+                    />
+                    {(row.meta.imageCandidates?.length ?? 0) > 1 ? (
+                      <span className="absolute bottom-0 right-0 rounded-tl-md bg-[rgba(20,12,6,0.62)] px-1 text-[8.5px] font-semibold leading-4 text-white">
+                        {row.meta.imageCandidates?.length}
+                      </span>
+                    ) : null}
+                  </button>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-1.5">
@@ -358,6 +383,10 @@ export function BatchEditor({
                         {row.lookupMessage}
                       </p>
                     ) : null}
+
+                    {coverKey === row.key ? (
+                      <CoverPanel row={row} index={index} onPatch={onPatch} onClose={() => setCoverKey(null)} />
+                    ) : null}
                   </div>
                 </div>
               </li>
@@ -392,5 +421,123 @@ export function BatchEditor({
       ) : null}
 
     </section>
+  );
+}
+
+/** 등록 목록 한 줄의 상자 이미지 고르기 (네이버 후보 · 직접 주소 · 내 사진) */
+function CoverPanel({
+  row,
+  index,
+  onPatch,
+  onClose,
+}: {
+  row: BatchRow;
+  index: number;
+  onPatch: (key: string, patch: Partial<BatchRow>) => void;
+  onClose: () => void;
+}) {
+  const [urlText, setUrlText] = useState("");
+  const candidates = row.meta.imageCandidates ?? [];
+  const selected = row.meta.imageUrl;
+  const urlValid = /^https?:\/\//i.test(urlText.trim());
+
+  const choose = (url: string | undefined) => {
+    onPatch(row.key, { meta: { ...row.meta, imageUrl: url } });
+  };
+
+  return (
+    <div
+      className="mt-2 rounded-xl border border-line bg-surface p-2.5"
+      data-testid="cover-panel"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10.5px] font-semibold text-muted">상자 이미지 고르기</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-[10.5px] text-faint transition hover:text-ink"
+        >
+          닫기
+        </button>
+      </div>
+
+      {candidates.length > 0 ? (
+        <div className="mt-1.5 grid grid-cols-5 gap-1.5">
+          {candidates.map((url, candidateIndex) => {
+            const isSelected = selected === url;
+            return (
+              <button
+                key={url}
+                type="button"
+                onClick={() => choose(url)}
+                aria-label={`${index + 1}번 게임 상자 이미지 ${candidateIndex + 1}번으로 바꾸기`}
+                aria-pressed={isSelected}
+                data-testid="row-cover-candidate"
+                className={cn(
+                  "aspect-[3/4] overflow-hidden rounded-lg border transition",
+                  isSelected
+                    ? "border-accent ring-2 ring-[var(--accent)]"
+                    : "border-line hover:-translate-y-0.5",
+                )}
+              >
+                <BoxCover src={url} className="h-full w-full object-cover" />
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
+          {selected
+            ? "직접 넣은 주소를 쓰고 있어요. 지우면 내 사진(있을 때)으로 돌아가요."
+            : "‘게임 정보 조회’를 누르면 네이버 검색에서 상자 이미지를 찾아 와요."}
+        </p>
+      )}
+
+      <div className="mt-1.5 flex items-center gap-1.5">
+        <input
+          value={urlText}
+          onChange={(event) => setUrlText(event.target.value)}
+          placeholder="이미지 주소 붙여넣기 (https://...)"
+          aria-label={`상자 이미지 주소 ${index + 1}`}
+          data-field="cover-url"
+          className="field-input h-9 flex-1 py-0 text-[11px]"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            if (!urlValid) return;
+            choose(urlText.trim());
+            setUrlText("");
+          }}
+          disabled={!urlValid}
+          className="btn-soft h-9 shrink-0 px-2.5 text-[11px] disabled:opacity-40"
+        >
+          적용
+        </button>
+      </div>
+
+      {selected || row.coverImage ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {row.coverImage ? (
+            <button
+              type="button"
+              onClick={() => choose(undefined)}
+              className="rounded-full border border-line px-2 py-1 text-[10.5px] font-medium text-muted transition hover:text-ink"
+            >
+              내가 올린 사진 쓰기
+            </button>
+          ) : null}
+          {selected ? (
+            <button
+              type="button"
+              onClick={() => choose(undefined)}
+              className="rounded-full border border-line px-2 py-1 text-[10.5px] font-medium text-muted transition hover:text-ink"
+            >
+              이미지 지우기
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

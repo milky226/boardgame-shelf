@@ -36,6 +36,7 @@ import {
   UsersIcon,
 } from "@/components/icons";
 import { ColorPicker } from "@/components/ColorPicker";
+import { BoxCover } from "@/components/BoxCover";
 import { CustomFieldsEditor } from "@/components/CustomFieldsEditor";
 import { NumberStepper, TagInput } from "@/components/form-fields";
 
@@ -187,10 +188,12 @@ export function GameDetail({
         playTimeMinutes?: number;
         minAge?: number;
         imageUrl?: string;
+        coverImage?: string;
+        imageCandidates?: string[];
         keywords?: string[];
         boardlifeUrl?: string;
       };
-      if (result.source === "manual") {
+      if (result.source === "manual" && !result.coverImage) {
         setMetaMessage(
           [result.message, ...(result.notes ?? [])].filter(Boolean).join(" ") ||
             "자동으로 찾지 못했어요. 직접 입력해 주세요.",
@@ -205,15 +208,18 @@ export function GameDetail({
           maxPlayers: result.maxPlayers ?? game.meta.maxPlayers,
           playTimeMinutes: result.playTimeMinutes ?? game.meta.playTimeMinutes,
           minAge: result.minAge ?? game.meta.minAge,
-          imageUrl: result.imageUrl ?? game.meta.imageUrl,
+          imageUrl: result.coverImage ?? result.imageUrl ?? game.meta.imageUrl,
+          imageCandidates: result.imageCandidates ?? game.meta.imageCandidates,
           keywords: result.keywords ?? game.meta.keywords,
           boardlifeUrl: result.boardlifeUrl ?? game.meta.boardlifeUrl,
-          source: result.source,
+          source: result.source === "manual" ? game.meta.source : result.source,
           lookedUpAt: new Date().toISOString(),
         },
         keywords: addKeywords(game.keywords, result.keywords ?? []),
       });
-      setMetaMessage(result.message ?? "게임 정보를 채웠어요.");
+      setMetaMessage(
+        [result.message, ...(result.notes ?? [])].filter(Boolean).join(" ") || "게임 정보를 채웠어요.",
+      );
     } catch {
       setMetaMessage("조회 서버에 연결하지 못했어요.");
     } finally {
@@ -313,29 +319,27 @@ export function GameDetail({
               style={{ background: spineGradient(game.spineColor) }}
               aria-hidden
             >
-              {game.coverImage ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={game.coverImage}
-                    alt=""
-                    className="absolute inset-0 h-full w-full object-cover"
-                  />
-                  <span className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_45%,rgba(10,6,2,0.45)_100%)]" />
-                </>
-              ) : (
-                <span
-                  className="text-center text-[10.5px] font-semibold leading-tight"
-                  style={{
-                    color: isLightColor(game.spineColor) ? "#2b2119" : "#fff8ec",
-                    writingMode: "vertical-rl",
-                    maxHeight: "68px",
-                    overflow: "hidden",
-                  }}
-                >
-                  {game.title}
-                </span>
-              )}
+              <BoxCover
+                src={game.meta?.imageUrl || game.coverImage}
+                testId="detail-cover"
+                className="absolute inset-0 h-full w-full object-cover"
+                placeholder={
+                  <span
+                    className="text-center text-[10.5px] font-semibold leading-tight"
+                    style={{
+                      color: isLightColor(game.spineColor) ? "#2b2119" : "#fff8ec",
+                      writingMode: "vertical-rl",
+                      maxHeight: "68px",
+                      overflow: "hidden",
+                    }}
+                  >
+                    {game.title}
+                  </span>
+                }
+              />
+              {game.meta?.imageUrl || game.coverImage ? (
+                <span className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0)_45%,rgba(10,6,2,0.45)_100%)]" />
+              ) : null}
             </div>
 
             <div className="min-w-0 flex-1">
@@ -560,9 +564,15 @@ export function GameDetail({
                 <MetaPanel
                   meta={game.meta}
                   title={game.title}
+                  hasOwnPhoto={Boolean(game.coverImage)}
                   busy={metaBusy}
                   message={metaMessage}
                   onRefresh={refreshMeta}
+                  onPickImage={(url) => {
+                    void onUpdate({
+                      meta: { ...game.meta, imageUrl: url },
+                    });
+                  }}
                 />
 
                 <section>
@@ -697,16 +707,24 @@ function InfoTile({ label, value }: { label: string; value: ReactNode }) {
 function MetaPanel({
   meta,
   title,
+  hasOwnPhoto,
   busy,
   message,
   onRefresh,
+  onPickImage,
 }: {
   meta: Boardgame["meta"];
   title: string;
+  hasOwnPhoto: boolean;
   busy: boolean;
   message: string | null;
   onRefresh: () => void;
+  onPickImage: (url: string | undefined) => void;
 }) {
+  const candidates = meta.imageCandidates ?? [];
+  const [showCandidates, setShowCandidates] = useState(false);
+  const [urlText, setUrlText] = useState("");
+
   const players =
     meta.minPlayers && meta.maxPlayers
       ? meta.minPlayers === meta.maxPlayers
@@ -735,9 +753,12 @@ function MetaPanel({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2.5">
           {meta.imageUrl ? (
-            <span className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={meta.imageUrl} alt="" className="h-full w-full object-cover" />
+            <span className="relative h-16 w-[52px] shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+              <BoxCover
+                src={meta.imageUrl}
+                testId="meta-cover"
+                className="h-full w-full object-cover"
+              />
             </span>
           ) : null}
           <div className="min-w-0">
@@ -771,6 +792,92 @@ function MetaPanel({
           label="연령"
           value={meta.minAge ? `${meta.minAge}세+` : "—"}
         />
+      </div>
+
+      <div className="mt-3 rounded-xl border border-line bg-surface p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold text-muted">상자 이미지</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {candidates.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => setShowCandidates((prev) => !prev)}
+                aria-expanded={showCandidates}
+                className="rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-semibold text-ink transition hover:opacity-80"
+              >
+                다른 이미지 {candidates.length}장
+              </button>
+            ) : null}
+            {meta.imageUrl ? (
+              <button
+                type="button"
+                onClick={() => onPickImage(undefined)}
+                className="rounded-full border border-line px-2.5 py-1 text-[11px] font-medium text-muted transition hover:text-ink"
+              >
+                지우기
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {showCandidates && candidates.length > 0 ? (
+          <div className="mt-2 grid grid-cols-5 gap-1.5">
+            {candidates.map((url, index) => {
+              const selected = meta.imageUrl === url;
+              return (
+                <button
+                  key={url}
+                  type="button"
+                  onClick={() => {
+                    onPickImage(url);
+                    setShowCandidates(false);
+                  }}
+                  aria-label={`상자 이미지 ${index + 1}번으로 바꾸기`}
+                  aria-pressed={selected}
+                  data-testid="cover-candidate"
+                  className={`relative aspect-[3/4] overflow-hidden rounded-lg border transition ${
+                    selected
+                      ? "border-accent ring-2 ring-[var(--accent)]"
+                      : "border-line hover:-translate-y-0.5"
+                  }`}
+                >
+                  <BoxCover src={url} className="h-full w-full object-cover" />
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div className="mt-2 flex items-center gap-1.5">
+          <input
+            value={urlText}
+            onChange={(event) => setUrlText(event.target.value)}
+            placeholder="이미지 주소 붙여넣기 (https://...)"
+            aria-label="상자 이미지 주소"
+            data-field="cover-url"
+            className="field-input h-9 flex-1 py-0 text-[11.5px]"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const url = urlText.trim();
+              if (!/^https?:\/\//i.test(url)) return;
+              onPickImage(url);
+              setUrlText("");
+            }}
+            disabled={!/^https?:\/\//i.test(urlText.trim())}
+            className="btn-soft h-9 shrink-0 px-3 text-[11.5px] disabled:opacity-40"
+          >
+            적용
+          </button>
+        </div>
+        <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
+          {hasOwnPhoto
+            ? "‘지우기’를 누르면 내가 올린 상자 사진으로 돌아가고, 둘 다 없으면 책등 색으로 보여요."
+            : candidates.length > 0
+              ? "네이버 검색에서 찾은 한국판 상자 이미지예요. 마음에 드는 걸 고르세요."
+              : "이미지가 없으면 책등 색으로 보여요. 주소를 붙여넣어 직접 지정할 수도 있어요."}
+        </p>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
