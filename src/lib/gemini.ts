@@ -54,6 +54,9 @@ export async function geminiJson(options: {
   if (!key) return { ok: false, error: GEMINI_NOT_CONFIGURED_MESSAGE, status: 0 };
 
   const timeoutMs = options.timeoutMs ?? 60_000;
+  // 모든 모델 시도에 함께 쓸 시간 예산. 모델을 늘려도 서버 실행 제한(60초)을 넘지 않게 합니다.
+  const deadline = Date.now() + timeoutMs;
+  const remainingMs = () => deadline - Date.now();
   let lastError = "Gemini 호출에 실패했어요.";
   let lastStatus: number | undefined;
   // 어떤 모델이든 429(사용량 초과)를 한 번이라도 받았는지. 마지막에 404보다 429를 우선 안내합니다.
@@ -62,7 +65,9 @@ export async function geminiJson(options: {
   /** 한 번의 호출. 스키마가 거부되면(400) 스키마 없이 한 번 더 시도합니다. */
   const call = async (model: string, withSchema: boolean): Promise<Response> => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // 남은 예산을 넘지 않게 자릅니다(최소 1초).
+    const sliceMs = Math.max(1_000, Math.min(timeoutMs, remainingMs()));
+    const timer = setTimeout(() => controller.abort(), sliceMs);
     try {
       const generationConfig: Record<string, unknown> = {
         temperature: options.temperature ?? 0.1,
@@ -95,6 +100,12 @@ export async function geminiJson(options: {
   };
 
   for (const model of geminiModels()) {
+    // 남은 시간이 거의 없으면 다음 모델은 건너뜁니다(서버 실행 제한 초과 방지).
+    if (remainingMs() < 3_000) {
+      lastStatus = 504;
+      lastError = "Gemini 응답이 너무 늦어요. 잠시 뒤 다시 시도해 주세요.";
+      break;
+    }
     let withSchema = true;
     try {
       let response = await call(model, withSchema);
