@@ -9,6 +9,15 @@
 // 현재 GA + 무료 티어가 되는 Flash 계열을 앞에 둡니다. 앞에서부터 순서대로 시도합니다.
 const DEFAULT_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"];
 
+// 다음 모델을 이어서 시도해 볼 만한 상태값.
+// 404(모델 없음·지원 종료), 429(사용량 초과), 5xx(일시적 서버 오류)는 다른 모델로 넘어가 봅니다.
+// 반면 400·401·403처럼 키나 요청 자체의 문제는 다른 모델에서도 같으므로 즉시 멈춥니다.
+const RETRYABLE_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+const API_KEY_ERROR_PATTERN = /api key|api_key|API_KEY_INVALID|permission|unauthenticated/i;
+
+const QUOTA_MESSAGE = "Gemini 사용량이 잠시 초과했어요. 1분 뒤 다시 시도해 주세요.";
+const KEY_MESSAGE = "Gemini 키가 올바르지 않거나 사용할 수 없어요. GEMINI_API_KEY를 확인해 주세요.";
+
 export function geminiApiKey(): string | null {
   const key = process.env.GEMINI_API_KEY?.trim();
   return key ? key : null;
@@ -31,7 +40,8 @@ type GeminiJsonResult =
 
 /**
  * JSON 응답을 강제해 한 번에 구조화된 값을 받습니다.
- * 모델이 없거나(404) 더 이상 지원되지 않으면 다음 모델로 한 번 더 시도합니다.
+ * 모델이 없거나(404) 사용량이 초과됐거나(429) 서버가 잠시 불안정하면(5xx)
+ * 다음 모델로 넘어가 계속 시도합니다. 키·인증 문제(400/401/403)면 즉시 멈춥니다.
  */
 export async function geminiJson(options: {
   parts: GeminiPart[];
@@ -46,6 +56,8 @@ export async function geminiJson(options: {
   const timeoutMs = options.timeoutMs ?? 60_000;
   let lastError = "Gemini 호출에 실패했어요.";
   let lastStatus: number | undefined;
+  // 어떤 모델이든 429(사용량 초과)를 한 번이라도 받았는지. 마지막에 404보다 429를 우선 안내합니다.
+  let sawQuota = false;
 
   /** 한 번의 호출. 스키마가 거부되면(400) 스키마 없이 한 번 더 시도합니다. */
   const call = async (model: string, withSchema: boolean): Promise<Response> => {
@@ -89,13 +101,9 @@ export async function geminiJson(options: {
 
       if (response.status === 400) {
         const errorText = await response.text().catch(() => "");
-        if (/api key|api_key|API_KEY_INVALID|permission/i.test(errorText)) {
-          return {
-            ok: false,
-            error: "Gemini 키가 올바르지 않거나 사용할 수 없어요. GEMINI_API_KEY를 확인해 주세요.",
-            status: 400,
-            model,
-          };
+        if (API_KEY_ERROR_PATTERN.test(errorText)) {
+          // 키 자체의 문제: 다른 모델에서도 같으므로 즉시 멈춥니다.
+          return { ok: false, error: KEY_MESSAGE, status: 400, model };
         }
         // 응답 스키마가 거부된 경우: 스키마 없이 JSON만 요청해 한 번 더.
         withSchema = false;
@@ -104,8 +112,8 @@ export async function geminiJson(options: {
           const secondText = await response.text().catch(() => "");
           return {
             ok: false,
-            error: /api key/i.test(secondText)
-              ? "Gemini 키가 올바르지 않거나 사용할 수 없어요. GEMINI_API_KEY를 확인해 주세요."
+            error: API_KEY_ERROR_PATTERN.test(secondText)
+              ? KEY_MESSAGE
               : "Gemini가 요청을 거부했어요. 잠시 뒤 다시 시도해 주세요.",
             status: 400,
             model,
@@ -114,17 +122,28 @@ export async function geminiJson(options: {
       }
 
       if (!response.ok) {
-        lastStatus = response.status;
+        const status = response.status;
+        lastStatus = status;
         lastError =
-          response.status === 401 || response.status === 403
+          status === 401 || status === 403
             ? "Gemini 키가 올바르지 않거나 이 모델을 쓸 수 없어요. GEMINI_API_KEY를 확인해 주세요."
-            : response.status === 404
+            : status === 404
               ? `Gemini 모델(${model})을 찾을 수 없어요.`
-              : response.status === 429
-                ? "Gemini 사용량이 잠시 초과했어요. 1분 뒤 다시 시도해 주세요."
-                : `Gemini 응답 오류 (${response.status})`;
-        if (response.status === 404) continue; // 다음 모델로
-        return { ok: false, error: lastError, status: response.status, model };
+              : status === 429
+                ? QUOTA_MESSAGE
+                : `Gemini 응답 오류 (${status})`;
+
+        // 키·인증 문제는 다음 모델에서도 똑같으니 바로 멈춥니다.
+        if (status === 401 || status === 403) {
+          return { ok: false, error: lastError, status, model };
+        }
+        if (status === 429) sawQuota = true;
+        if (RETRYABLE_STATUSES.has(status)) {
+          // 429의 Retry-After·retryDelay는 참고만 하고 기다리지 않습니다(서버 60초 제한).
+          await response.text().catch(() => "");
+          continue; // 다음 모델로
+        }
+        return { ok: false, error: lastError, status, model };
       }
 
       const payload = (await response.json()) as {
@@ -168,7 +187,11 @@ export async function geminiJson(options: {
     }
   }
 
-  // 모든 모델이 404였을 때는 마지막 모델만이 아니라 시도한 목록 전체를 알려 줍니다.
+  // 모든 모델을 시도해도 실패한 경우: 사용량 초과(429)를 404보다 우선 안내합니다.
+  if (sawQuota) {
+    return { ok: false, error: QUOTA_MESSAGE, status: 429 };
+  }
+  // 모두 404였을 때는 마지막 모델만이 아니라 시도한 목록 전체를 알려 줍니다.
   if (lastStatus === 404) {
     lastError = `Gemini 모델(${geminiModels().join(", ")})을 찾을 수 없어요.`;
   }
